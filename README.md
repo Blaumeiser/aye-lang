@@ -1,3 +1,5 @@
+<img src="assets/logo.svg" alt="Aye logo: a winking aye-aye whose closed eye is a check mark" width="128">
+
 # Aye
 
 A design for a programming language whose main author is an AI coding agent.
