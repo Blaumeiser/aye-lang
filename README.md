@@ -1,0 +1,41 @@
+# Aye
+
+A design for a programming language whose main author is an AI coding agent.
+
+**Status: design only.** There is no compiler, runtime or package to install. This repository holds the design document, [DESIGN.md](DESIGN.md).
+
+## The idea
+
+A coding agent pays for every token it reads, sees a small part of a program at a time, and learns about it mainly from what the tools print. Aye is designed around that loop, for services, command-line tools and data processing.
+
+```
+fn find_item(sku: Str) -> Item ! OrderError | DbError uses Db {
+  let found: Item? = Db.first(sql"select * from items where sku = ${sku}")?
+  found else { fail OrderError.UnknownSku(sku) }
+}
+```
+
+- **Familiar syntax.** It reads like TypeScript and Rust. Code that looks like a known language should mean the same thing, be rewritten to Aye's form, or fail with a specific error.
+- **Signatures that tell the whole story.** `!` lists the expected errors. `uses` lists what the function may touch, and is also the permission and the place where tests supply fakes.
+- **Tools as part of the language.** Errors show the real signature, edits name a declaration instead of a line number, and a review command shows people every weakened check.
+- **Its own runtime.** Runs can be recorded and replayed, and failure reports show the values involved and where they came from.
+
+## Does it help?
+
+Unknown. Agents will probably write worse first drafts in any language they were not trained on. Aye bets that later changes to existing programs will be cheaper and safer. Nobody has tested this. [Section 1.2](DESIGN.md#12-what-the-evidence-says) sets out the evidence for and against, and [section 13.2](DESIGN.md#132-main-risks) describes an early test.
+
+## Where to start reading
+
+| To see | Read |
+|---|---|
+| A complete example service | [Section 2](DESIGN.md#2-tour-an-order-service) |
+| The grammar | [Section 3](DESIGN.md#3-lexical-rules-and-grammar) |
+| Types and effects | [Sections 4](DESIGN.md#4-types) and [5](DESIGN.md#5-errors-faults-effects-and-capabilities) |
+| What is still undecided | [Section 14](DESIGN.md#14-open-questions) |
+| The short guide an agent would load | [Appendix A](DESIGN.md#appendix-a-guide-for-agents) |
+
+The research and the document were produced with Claude.
+
+## License
+
+[MIT](LICENSE)
