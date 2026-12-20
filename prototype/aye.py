@@ -176,7 +176,7 @@ def report(path, src, diags):
         seen.add((d.code, d.line, d.msg)); errors += 1
         print(f"{errors} {d.code} {NAMES.get(d.code, '')}  {path}:{d.line}\n  {lines[d.line - 1].strip() if 0 < d.line <= len(lines) else ''}\n  {d.msg}")
     auto = sorted({(d.line, d.code, d.msg) for d in diags if d.code[0] == "N"})
-    if auto: print("accepted and rewritten automatically, nothing to do:")
+    if auto: print("accepted as if rewritten; the file stays as it is, and you need not change it:")
     for l, code, msg in auto: print(f"  {path}:{l} {code} {msg}")
     return errors
 

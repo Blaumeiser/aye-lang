@@ -1,0 +1,12 @@
+module hire.commands
+
+use hire.payments
+
+pub record Service { day: Int }
+
+pub fn new_service() -> Service { Service(day: 1) }
+
+/// Runs one command line. Gives the new state and the reply.
+pub fn execute(service: Service, line: Str) -> { service: Service, reply: Str } uses payments.Provider {
+  todo("execute")
+}

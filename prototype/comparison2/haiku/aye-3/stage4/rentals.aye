@@ -1,0 +1,284 @@
+module hire.rentals
+
+use hire.catalog
+use hire.customers
+use hire.pricing
+use hire.billing
+
+/// Where a rental is in its life. A returned rental knows the day it came back,
+/// a lost rental the day it was reported lost.
+pub enum RentalState { Open, Returned(day: Int), Cancelled, Lost(day: Int) }
+
+/// One item hired by one customer. `number` gives the id `r<number>`;
+/// `rate` is the category's rate on the day of the rent; `paid` is rent plus
+/// all extensions, in cents; `rent_account` is the account that paid the rent
+/// (the backup account when the main one declined).
+pub record Rental {
+  number: Int,
+  customer: Str,
+  category: Str,
+  item: Str,
+  rate: Int,
+  start: Int,
+  due: Int,
+  state: RentalState,
+  paid: Int,
+  rent_account: Str,
+}
+
+/// All rentals, in number order (r1 first).
+pub record Rentals { list: List<Rental> }
+
+/// Everything a rental command reads and changes, owned by the modules
+/// named by its fields.
+pub record Shop {
+  catalog: catalog.Catalog,
+  customers: customers.Customers,
+  billing: billing.Billing,
+  rentals: Rentals,
+}
+
+/// How late an overdue rental is, and the fee if it came back today.
+pub record Lateness { days: Int, fee: Int }
+
+pub enum RentalError {
+  Unknown(id: Str),
+  NotOpen(id: Str, state: RentalState),
+  Overdue(id: Str),
+  TooManyOpen(customer: Str, limit: Int),
+  StartedOn(id: Str, day: Int),
+}
+
+/// A shop with nothing in it.
+pub fn empty_shop() -> Shop {
+  Shop(catalog: catalog.empty(), customers: customers.empty(), billing: billing.empty(), rentals: Rentals(list: []))
+}
+
+/// A customer may have at most this many open rentals.
+pub fn max_open_rentals() -> Int { 3 }
+
+/// The rental's id as shown to staff: `r1`, `r2`, ...
+pub fn rental_id(rental: Rental) -> Str { id_of(rental.number) }
+
+/// The id of the rental with this number.
+fn id_of(number: Int) -> Str { "r${number}" }
+
+/// The word used for a state in replies: `open`, `returned`, `cancelled` or `lost`.
+pub fn state_name(state: RentalState) -> Str {
+  match state {
+    RentalState.Open => "open",
+    RentalState.Returned(_) => "returned",
+    RentalState.Cancelled => "cancelled",
+    RentalState.Lost(_) => "lost",
+  }
+}
+
+/// The days hired so far, including extensions.
+pub fn days_hired(rental: Rental) -> Int { rental.due - rental.start }
+
+/// How late the rental is on `today`: none unless it is open and today is
+/// after its due day. The fee depends on whether the customer is punctual.
+pub fn lateness(rentals: Rentals, rental: Rental, today: Int) -> Lateness? {
+  if rental.state != RentalState.Open || today <= rental.due { return none }
+  let days = today - rental.due
+  let punctual = is_punctual(rentals, rental: rental)
+  Lateness(days: days, fee: pricing.late_fee(rental.rate, late_days: days, punctual: punctual))
+}
+
+/// The rental with this id, or none.
+pub fn find(rentals: Rentals, id: Str) -> Rental? {
+  rentals.list.filter(r => rental_id(r) == id).first()
+}
+
+/// The open rentals, in number order.
+pub fn open_rentals(rentals: Rentals) -> List<Rental> {
+  rentals.list.filter(r => r.state == RentalState.Open)
+}
+
+/// The rentals of one customer, in number order, in all states.
+pub fn of_customer(rentals: Rentals, customer: Str) -> List<Rental> {
+  rentals.list.filter(r => r.customer == customer)
+}
+
+/// The number of open rentals of one customer.
+pub fn open_count(rentals: Rentals, customer: Str) -> Int {
+  open_rentals(rentals).filter(r => r.customer == customer).len()
+}
+
+/// The number of lost rentals of one customer.
+pub fn lost_count(rentals: Rentals, customer: Str) -> Int {
+  rentals.list.filter(r => r.customer == customer && is_lost(r.state)).len()
+}
+
+/// Hires out the first available item of `category` to `customer` for `days`
+/// days from `today`, charging the price to the customer's account. Gives
+/// whether the backup account paid.
+pub fn rent(shop: Shop, customer: Str, category: Str, days: Int, today: Int)
+  -> { shop: Shop, rental: Rental, from_backup: Bool }
+  ! RentalError | catalog.CatalogError | customers.CustomerError | billing.PaymentError uses billing.Payments
+  requires days >= 1
+{
+  let renter = customers.get(shop.customers, name: customer)?
+  let hired = catalog.get_category(shop.catalog, name: category)?
+  customers.require_owes_nothing(renter)?
+  if open_count(shop.rentals, customer: customer) >= max_open_rentals() {
+    fail RentalError.TooManyOpen(customer, limit: max_open_rentals())
+  }
+  let item = catalog.next_available(shop.catalog, category: category)?
+  let price = pricing.rental_price(hired.rate, days: days)
+  let number = shop.rentals.list.len() + 1
+  let charged = billing.charge(shop.billing, customer: renter, amount: price, purpose: billing.ChargePurpose.Rent(id_of(number)))?
+  let rental = Rental(
+    number: number,
+    customer: customer,
+    category: category,
+    item: item.code,
+    rate: hired.rate,
+    start: today,
+    due: today + days,
+    state: RentalState.Open,
+    paid: price,
+    rent_account: charged.account,
+  )
+  let shop_after = Shop(
+    ..shop,
+    catalog: catalog.hand_out(shop.catalog, code: item.code, rental: id_of(number)),
+    billing: charged.billing,
+    rentals: Rentals(list: shop.rentals.list.concat([rental])),
+  )
+  { shop: shop_after, rental: rental, from_backup: charged.from_backup }
+}
+
+/// Hires an open, not overdue rental for `days` more days, charging the
+/// extension price to the customer's account. Gives the price, and the
+/// account that paid it and whether that was the backup.
+pub fn extend(shop: Shop, id: Str, days: Int, today: Int)
+  -> { shop: Shop, rental: Rental, price: Int, account: Str, from_backup: Bool }
+  ! RentalError | customers.CustomerError | billing.PaymentError uses billing.Payments
+  requires days >= 1
+{
+  let rental = open_rental(shop.rentals, id: id)?
+  if let _ = lateness(shop.rentals, rental: rental, today: today) { fail RentalError.Overdue(id) }
+  let renter = customers.get(shop.customers, name: rental.customer)?
+  customers.require_owes_nothing(renter)?
+  let price = pricing.extension_price(rental.rate, days_hired: days_hired(rental), extra_days: days)
+  let charged = billing.charge(shop.billing, customer: renter, amount: price, purpose: billing.ChargePurpose.Extend(id))?
+  let extended = Rental(..rental, due: rental.due + days, paid: rental.paid + price)
+  {
+    shop: Shop(..with_rental(shop, rental: extended), billing: charged.billing),
+    rental: extended,
+    price: price,
+    account: charged.account,
+    from_backup: charged.from_backup,
+  }
+}
+
+/// An open rental is reported lost today: it closes, its current item is
+/// marked lost on it, and the loss fee goes on the customer's balance along
+/// with the late fee if it is overdue. No provider call. Gives the fee and
+/// the lateness, if any.
+pub fn report_lost(shop: Shop, id: Str, today: Int)
+  -> { shop: Shop, rental: Rental, fee: Int, late: Lateness? } ! RentalError
+{
+  let rental = open_rental(shop.rentals, id: id)?
+  let late = lateness(shop.rentals, rental: rental, today: today)
+  let late_fee = if let l = late { l.fee } else { 0 }
+  let fee = pricing.loss_fee(rental.rate)
+  let lost = Rental(..rental, state: RentalState.Lost(today))
+  let shop_after = Shop(
+    ..with_rental(shop, rental: lost),
+    catalog: catalog.mark_lost(shop.catalog, code: rental.item, rental: id),
+    customers: customers.add_to_balance(shop.customers, name: rental.customer, amount: fee + late_fee),
+  )
+  { shop: shop_after, rental: lost, fee: fee, late: late }
+}
+
+/// An open rental's item comes back today: the item becomes available, or
+/// goes to repair when `damaged`. A late fee is added to the customer's
+/// balance, with no provider call. Gives the lateness, if any.
+pub fn return_item(shop: Shop, id: Str, damaged: Bool, today: Int)
+  -> { shop: Shop, rental: Rental, late: Lateness? } ! RentalError
+{
+  let rental = open_rental(shop.rentals, id: id)?
+  let late = lateness(shop.rentals, rental: rental, today: today)
+  let fee = if let l = late { l.fee } else { 0 }
+  let returned = Rental(..rental, state: RentalState.Returned(today))
+  let shop_after = Shop(
+    ..with_rental(shop, rental: returned),
+    catalog: catalog.take_back(shop.catalog, code: rental.item, damaged: damaged),
+    customers: customers.add_to_balance(shop.customers, name: rental.customer, amount: fee),
+  )
+  { shop: shop_after, rental: returned, late: late }
+}
+
+/// Exchanges a faulty item: the first available item of the rental's
+/// category goes out on the rental and the old item goes to repair. Days,
+/// rate and money stay the same. Gives the old and the new item codes.
+pub fn swap(shop: Shop, id: Str) -> { shop: Shop, old_item: Str, new_item: Str }
+  ! RentalError | catalog.CatalogError
+{
+  let rental = open_rental(shop.rentals, id: id)?
+  let replacement = catalog.next_available(shop.catalog, category: rental.category)?
+  let old_back = catalog.take_back(shop.catalog, code: rental.item, damaged: true)
+  let swapped = Rental(..rental, item: replacement.code)
+  let shop_after = Shop(
+    ..with_rental(shop, rental: swapped),
+    catalog: catalog.hand_out(old_back, code: replacement.code, rental: id),
+  )
+  { shop: shop_after, old_item: rental.item, new_item: replacement.code }
+}
+
+/// Undoes an open rental on its start day: the whole amount paid is refunded
+/// to the account that paid the rent, and the current item becomes available.
+pub fn cancel(shop: Shop, id: Str, today: Int) -> { shop: Shop, refunded: Int }
+  ! RentalError | billing.PaymentError uses billing.Payments
+{
+  let rental = open_rental(shop.rentals, id: id)?
+  if today != rental.start { fail RentalError.StartedOn(id, day: rental.start) }
+  let refunded = billing.refund(
+    shop.billing,
+    customer: rental.customer,
+    account: rental.rent_account,
+    amount: rental.paid,
+    purpose: billing.RefundPurpose.Cancel(id),
+  )?
+  let shop_after = Shop(
+    ..with_rental(shop, rental: Rental(..rental, state: RentalState.Cancelled)),
+    catalog: catalog.take_back(shop.catalog, code: rental.item, damaged: false),
+    billing: refunded,
+  )
+  { shop: shop_after, refunded: rental.paid }
+}
+
+/// The rental with this id; fails when there is none or it is not open.
+fn open_rental(rentals: Rentals, id: Str) -> Rental ! RentalError {
+  let rental = find(rentals, id: id) else { fail RentalError.Unknown(id) }
+  if rental.state != RentalState.Open { fail RentalError.NotOpen(id, state: rental.state) }
+  rental
+}
+
+/// A customer is punctual unless one of their other rentals was closed late:
+/// returned or lost after its due day. The rental itself never counts.
+fn is_punctual(rentals: Rentals, rental: Rental) -> Bool {
+  rentals.list.all(r => r.customer != rental.customer || r.number == rental.number || !closed_late(r))
+}
+
+fn closed_late(rental: Rental) -> Bool {
+  match rental.state {
+    RentalState.Returned(day) => day > rental.due,
+    RentalState.Lost(day) => day > rental.due,
+    _ => false,
+  }
+}
+
+fn is_lost(state: RentalState) -> Bool {
+  match state {
+    RentalState.Lost(_) => true,
+    _ => false,
+  }
+}
+
+fn with_rental(shop: Shop, rental: Rental) -> Shop {
+  let list = shop.rentals.list.map(r => if r.number == rental.number { rental } else { r })
+  Shop(..shop, rentals: Rentals(list: list))
+}

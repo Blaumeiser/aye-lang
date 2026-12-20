@@ -1,0 +1,2243 @@
+[
+ {
+  "name": "usage_errors",
+  "steps": [
+   {
+    "in": "day",
+    "out": "error usage: day DAY",
+    "calls": []
+   },
+   {
+    "in": "day 1 2",
+    "out": "error usage: day DAY",
+    "calls": []
+   },
+   {
+    "in": "category add drill",
+    "out": "error usage: category add NAME RATE",
+    "calls": []
+   },
+   {
+    "in": "category add drill 100 5",
+    "out": "error usage: category add NAME RATE",
+    "calls": []
+   },
+   {
+    "in": "category rate drill",
+    "out": "error usage: category rate NAME RATE",
+    "calls": []
+   },
+   {
+    "in": "item add d1",
+    "out": "error usage: item add CODE CATEGORY",
+    "calls": []
+   },
+   {
+    "in": "item repair",
+    "out": "error usage: item repair CODE",
+    "calls": []
+   },
+   {
+    "in": "item retire d1 d2",
+    "out": "error usage: item retire CODE",
+    "calls": []
+   },
+   {
+    "in": "customer add ann",
+    "out": "error usage: customer add NAME ACCOUNT [BACKUP]",
+    "calls": []
+   },
+   {
+    "in": "customer add ann acc1 acc2 extra",
+    "out": "error usage: customer add NAME ACCOUNT [BACKUP]",
+    "calls": []
+   },
+   {
+    "in": "customer account ann",
+    "out": "error usage: customer account NAME ACCOUNT",
+    "calls": []
+   },
+   {
+    "in": "customer show",
+    "out": "error usage: customer show NAME",
+    "calls": []
+   },
+   {
+    "in": "rent ann drill",
+    "out": "error usage: rent CUSTOMER CATEGORY DAYS",
+    "calls": []
+   },
+   {
+    "in": "rent ann drill 2 3",
+    "out": "error usage: rent CUSTOMER CATEGORY DAYS",
+    "calls": []
+   },
+   {
+    "in": "extend r1",
+    "out": "error usage: extend RENTAL DAYS",
+    "calls": []
+   },
+   {
+    "in": "return",
+    "out": "error usage: return RENTAL [damaged]",
+    "calls": []
+   },
+   {
+    "in": "return r1 broken",
+    "out": "error usage: return RENTAL [damaged]",
+    "calls": []
+   },
+   {
+    "in": "return r1 damaged now",
+    "out": "error usage: return RENTAL [damaged]",
+    "calls": []
+   },
+   {
+    "in": "swap",
+    "out": "error usage: swap RENTAL",
+    "calls": []
+   },
+   {
+    "in": "cancel r1 r2",
+    "out": "error usage: cancel RENTAL",
+    "calls": []
+   },
+   {
+    "in": "pay",
+    "out": "error usage: pay CUSTOMER",
+    "calls": []
+   },
+   {
+    "in": "waive ann",
+    "out": "error usage: waive CUSTOMER AMOUNT",
+    "calls": []
+   },
+   {
+    "in": "quote drill",
+    "out": "error usage: quote CATEGORY DAYS",
+    "calls": []
+   },
+   {
+    "in": "report items now",
+    "out": "error usage: report items",
+    "calls": []
+   },
+   {
+    "in": "report revenue 3",
+    "out": "error usage: report revenue",
+    "calls": []
+   }
+  ]
+ },
+ {
+  "name": "bad_tokens",
+  "steps": [
+   {
+    "in": "day 0",
+    "out": "error bad number 0",
+    "calls": []
+   },
+   {
+    "in": "day x1",
+    "out": "error bad number x1",
+    "calls": []
+   },
+   {
+    "in": "day -1",
+    "out": "error bad number -1",
+    "calls": []
+   },
+   {
+    "in": "day 1234567",
+    "out": "error bad number 1234567",
+    "calls": []
+   },
+   {
+    "in": "day 123456",
+    "out": "day 123456",
+    "calls": []
+   },
+   {
+    "in": "category add Drill 100",
+    "out": "error bad name Drill",
+    "calls": []
+   },
+   {
+    "in": "category add 1drill 100",
+    "out": "error bad name 1drill",
+    "calls": []
+   },
+   {
+    "in": "category add drill 0",
+    "out": "error bad number 0",
+    "calls": []
+   },
+   {
+    "in": "category add drill 1x",
+    "out": "error bad number 1x",
+    "calls": []
+   },
+   {
+    "in": "category add abcdefghijklm 100",
+    "out": "error bad name abcdefghijklm",
+    "calls": []
+   },
+   {
+    "in": "category add abcdefghijkl 100",
+    "out": "category abcdefghijkl rate 100",
+    "calls": []
+   },
+   {
+    "in": "category add drill 000",
+    "out": "error bad number 000",
+    "calls": []
+   },
+   {
+    "in": "category add d-rill 5",
+    "out": "error bad name d-rill",
+    "calls": []
+   },
+   {
+    "in": "rent ann drill 0",
+    "out": "error bad number 0",
+    "calls": []
+   },
+   {
+    "in": "return R1 damaged",
+    "out": "error bad name R1",
+    "calls": []
+   },
+   {
+    "in": "return R1 broken",
+    "out": "error usage: return RENTAL [damaged]",
+    "calls": []
+   },
+   {
+    "in": "extend r1 7days",
+    "out": "error bad number 7days",
+    "calls": []
+   },
+   {
+    "in": "customer add ann Acc1",
+    "out": "error bad name Acc1",
+    "calls": []
+   },
+   {
+    "in": "waive ann 0",
+    "out": "error bad number 0",
+    "calls": []
+   }
+  ]
+ },
+ {
+  "name": "item_states",
+  "steps": [
+   {
+    "in": "category add drill 1500",
+    "out": "category drill rate 1500",
+    "calls": []
+   },
+   {
+    "in": "category add saw 800",
+    "out": "category saw rate 800",
+    "calls": []
+   },
+   {
+    "in": "category add ladder 333",
+    "out": "category ladder rate 333",
+    "calls": []
+   },
+   {
+    "in": "item add d1 drill",
+    "out": "item d1 added to drill",
+    "calls": []
+   },
+   {
+    "in": "item add d2 drill",
+    "out": "item d2 added to drill",
+    "calls": []
+   },
+   {
+    "in": "item add s1 saw",
+    "out": "item s1 added to saw",
+    "calls": []
+   },
+   {
+    "in": "item add l1 ladder",
+    "out": "item l1 added to ladder",
+    "calls": []
+   },
+   {
+    "in": "customer add ann ann1",
+    "out": "customer ann added",
+    "calls": [
+     "verify ann1"
+    ]
+   },
+   {
+    "in": "customer add bob bob1",
+    "out": "customer bob added",
+    "calls": [
+     "verify bob1"
+    ]
+   },
+   {
+    "in": "item repair d1",
+    "out": "item d1 in repair",
+    "calls": []
+   },
+   {
+    "in": "item repair d1",
+    "out": "error item d1 is repair",
+    "calls": []
+   },
+   {
+    "in": "item fixed d1",
+    "out": "item d1 available",
+    "calls": []
+   },
+   {
+    "in": "item fixed d1",
+    "out": "error item d1 is available",
+    "calls": []
+   },
+   {
+    "in": "item retire d1",
+    "out": "item d1 retired",
+    "calls": []
+   },
+   {
+    "in": "item retire d1",
+    "out": "error item d1 is retired",
+    "calls": []
+   },
+   {
+    "in": "item repair d1",
+    "out": "error item d1 is retired",
+    "calls": []
+   },
+   {
+    "in": "item fixed d1",
+    "out": "error item d1 is retired",
+    "calls": []
+   },
+   {
+    "in": "item repair x9",
+    "out": "error unknown item x9",
+    "calls": []
+   },
+   {
+    "in": "item fixed x9",
+    "out": "error unknown item x9",
+    "calls": []
+   },
+   {
+    "in": "item retire x9",
+    "out": "error unknown item x9",
+    "calls": []
+   },
+   {
+    "in": "report items",
+    "out": "d1 drill retired\nd2 drill available\ns1 saw available\nl1 ladder available",
+    "calls": []
+   },
+   {
+    "in": "report categories",
+    "out": "drill rate 1500 items 2 available 1 rented 0 repair 0 retired 1 lost 0\nsaw rate 800 items 1 available 1 rented 0 repair 0 retired 0 lost 0\nladder rate 333 items 1 available 1 rented 0 repair 0 retired 0 lost 0",
+    "calls": []
+   }
+  ]
+ },
+ {
+  "name": "customer_add_verify",
+  "steps": [
+   {
+    "in": "customer add ann acc1",
+    "out": "customer ann added",
+    "calls": [
+     "verify acc1"
+    ]
+   },
+   {
+    "in": "customer add ann acc2",
+    "out": "error customer ann exists",
+    "calls": []
+   },
+   {
+    "in": "customer add bob void1",
+    "out": "error account void1 invalid",
+    "calls": [
+     "verify void1"
+    ]
+   },
+   {
+    "in": "customer add bob off1",
+    "out": "error payment service unavailable",
+    "calls": [
+     "verify off1"
+    ]
+   },
+   {
+    "in": "customer add bob bad1",
+    "out": "customer bob added",
+    "calls": [
+     "verify bad1"
+    ]
+   },
+   {
+    "in": "customer add cy down1",
+    "out": "customer cy added",
+    "calls": [
+     "verify down1"
+    ]
+   },
+   {
+    "in": "customer add di stuck1",
+    "out": "customer di added",
+    "calls": [
+     "verify stuck1"
+    ]
+   },
+   {
+    "in": "report customers",
+    "out": "ann account acc1 backup none open 0 lost 0 balance 0\nbob account bad1 backup none open 0 lost 0 balance 0\ncy account down1 backup none open 0 lost 0 balance 0\ndi account stuck1 backup none open 0 lost 0 balance 0",
+    "calls": []
+   }
+  ]
+ },
+ {
+  "name": "rent_basic",
+  "steps": [
+   {
+    "in": "category add drill 1500",
+    "out": "category drill rate 1500",
+    "calls": []
+   },
+   {
+    "in": "category add saw 800",
+    "out": "category saw rate 800",
+    "calls": []
+   },
+   {
+    "in": "category add ladder 333",
+    "out": "category ladder rate 333",
+    "calls": []
+   },
+   {
+    "in": "item add d1 drill",
+    "out": "item d1 added to drill",
+    "calls": []
+   },
+   {
+    "in": "item add d2 drill",
+    "out": "item d2 added to drill",
+    "calls": []
+   },
+   {
+    "in": "item add s1 saw",
+    "out": "item s1 added to saw",
+    "calls": []
+   },
+   {
+    "in": "item add l1 ladder",
+    "out": "item l1 added to ladder",
+    "calls": []
+   },
+   {
+    "in": "customer add ann ann1",
+    "out": "customer ann added",
+    "calls": [
+     "verify ann1"
+    ]
+   },
+   {
+    "in": "customer add bob bob1",
+    "out": "customer bob added",
+    "calls": [
+     "verify bob1"
+    ]
+   },
+   {
+    "in": "day 3",
+    "out": "day 3",
+    "calls": []
+   },
+   {
+    "in": "rent ann drill 4",
+    "out": "rented r1 d1 to ann until day 7 for 6000",
+    "calls": [
+     "charge ann1 6000"
+    ]
+   },
+   {
+    "in": "report items",
+    "out": "d1 drill rented r1\nd2 drill available\ns1 saw available\nl1 ladder available",
+    "calls": []
+   },
+   {
+    "in": "customer show ann",
+    "out": "customer ann account ann1 backup none balance 0\nr1 drill d1 day 3 due 7 open",
+    "calls": []
+   },
+   {
+    "in": "report open",
+    "out": "r1 ann drill d1 due 7",
+    "calls": []
+   },
+   {
+    "in": "report ledger",
+    "out": "1 charge ann ann1 6000 rent r1",
+    "calls": []
+   },
+   {
+    "in": "report customers",
+    "out": "ann account ann1 backup none open 1 lost 0 balance 0\nbob account bob1 backup none open 0 lost 0 balance 0",
+    "calls": []
+   }
+  ]
+ },
+ {
+  "name": "rent_discount",
+  "steps": [
+   {
+    "in": "category add drill 1500",
+    "out": "category drill rate 1500",
+    "calls": []
+   },
+   {
+    "in": "category add saw 800",
+    "out": "category saw rate 800",
+    "calls": []
+   },
+   {
+    "in": "category add ladder 333",
+    "out": "category ladder rate 333",
+    "calls": []
+   },
+   {
+    "in": "item add d1 drill",
+    "out": "item d1 added to drill",
+    "calls": []
+   },
+   {
+    "in": "item add d2 drill",
+    "out": "item d2 added to drill",
+    "calls": []
+   },
+   {
+    "in": "item add s1 saw",
+    "out": "item s1 added to saw",
+    "calls": []
+   },
+   {
+    "in": "item add l1 ladder",
+    "out": "item l1 added to ladder",
+    "calls": []
+   },
+   {
+    "in": "customer add ann ann1",
+    "out": "customer ann added",
+    "calls": [
+     "verify ann1"
+    ]
+   },
+   {
+    "in": "customer add bob bob1",
+    "out": "customer bob added",
+    "calls": [
+     "verify bob1"
+    ]
+   },
+   {
+    "in": "rent ann ladder 7",
+    "out": "rented r1 l1 to ann until day 8 for 2098",
+    "calls": [
+     "charge ann1 2098"
+    ]
+   },
+   {
+    "in": "rent bob drill 10",
+    "out": "rented r2 d1 to bob until day 11 for 13500",
+    "calls": [
+     "charge bob1 13500"
+    ]
+   },
+   {
+    "in": "rent ann saw 6",
+    "out": "rented r3 s1 to ann until day 7 for 4800",
+    "calls": [
+     "charge ann1 4800"
+    ]
+   },
+   {
+    "in": "report ledger",
+    "out": "1 charge ann ann1 2098 rent r1\n2 charge bob bob1 13500 rent r2\n3 charge ann ann1 4800 rent r3",
+    "calls": []
+   },
+   {
+    "in": "report revenue",
+    "out": "rent 20398\nextend 0\nfee 0\npay 0\nrefund 0\nwaived 0\nnet 20398\nowed 0",
+    "calls": []
+   }
+  ]
+ },
+ {
+  "name": "extend_basic",
+  "steps": [
+   {
+    "in": "category add drill 1500",
+    "out": "category drill rate 1500",
+    "calls": []
+   },
+   {
+    "in": "category add saw 800",
+    "out": "category saw rate 800",
+    "calls": []
+   },
+   {
+    "in": "category add ladder 333",
+    "out": "category ladder rate 333",
+    "calls": []
+   },
+   {
+    "in": "item add d1 drill",
+    "out": "item d1 added to drill",
+    "calls": []
+   },
+   {
+    "in": "item add d2 drill",
+    "out": "item d2 added to drill",
+    "calls": []
+   },
+   {
+    "in": "item add s1 saw",
+    "out": "item s1 added to saw",
+    "calls": []
+   },
+   {
+    "in": "item add l1 ladder",
+    "out": "item l1 added to ladder",
+    "calls": []
+   },
+   {
+    "in": "customer add ann ann1",
+    "out": "customer ann added",
+    "calls": [
+     "verify ann1"
+    ]
+   },
+   {
+    "in": "customer add bob bob1",
+    "out": "customer bob added",
+    "calls": [
+     "verify bob1"
+    ]
+   },
+   {
+    "in": "rent ann drill 3",
+    "out": "rented r1 d1 to ann until day 4 for 4500",
+    "calls": [
+     "charge ann1 4500"
+    ]
+   },
+   {
+    "in": "extend r1 2",
+    "out": "extended r1 until day 6 for 3000",
+    "calls": [
+     "charge ann1 3000"
+    ]
+   },
+   {
+    "in": "extend r1 1",
+    "out": "extended r1 until day 7 for 1500",
+    "calls": [
+     "charge ann1 1500"
+    ]
+   },
+   {
+    "in": "customer show ann",
+    "out": "customer ann account ann1 backup none balance 0\nr1 drill d1 day 1 due 7 open",
+    "calls": []
+   },
+   {
+    "in": "report open",
+    "out": "r1 ann drill d1 due 7",
+    "calls": []
+   },
+   {
+    "in": "report ledger",
+    "out": "1 charge ann ann1 4500 rent r1\n2 charge ann ann1 3000 extend r1\n3 charge ann ann1 1500 extend r1",
+    "calls": []
+   }
+  ]
+ },
+ {
+  "name": "late_blocks_then_pay",
+  "steps": [
+   {
+    "in": "category add drill 1500",
+    "out": "category drill rate 1500",
+    "calls": []
+   },
+   {
+    "in": "category add saw 800",
+    "out": "category saw rate 800",
+    "calls": []
+   },
+   {
+    "in": "category add ladder 333",
+    "out": "category ladder rate 333",
+    "calls": []
+   },
+   {
+    "in": "item add d1 drill",
+    "out": "item d1 added to drill",
+    "calls": []
+   },
+   {
+    "in": "item add d2 drill",
+    "out": "item d2 added to drill",
+    "calls": []
+   },
+   {
+    "in": "item add s1 saw",
+    "out": "item s1 added to saw",
+    "calls": []
+   },
+   {
+    "in": "item add l1 ladder",
+    "out": "item l1 added to ladder",
+    "calls": []
+   },
+   {
+    "in": "customer add ann ann1",
+    "out": "customer ann added",
+    "calls": [
+     "verify ann1"
+    ]
+   },
+   {
+    "in": "customer add bob bob1",
+    "out": "customer bob added",
+    "calls": [
+     "verify bob1"
+    ]
+   },
+   {
+    "in": "rent ann drill 1",
+    "out": "rented r1 d1 to ann until day 2 for 1500",
+    "calls": [
+     "charge ann1 1500"
+    ]
+   },
+   {
+    "in": "day 4",
+    "out": "day 4",
+    "calls": []
+   },
+   {
+    "in": "return r1",
+    "out": "returned r1 item d1 available\nlate 2 days fee 3000 charged",
+    "calls": [
+     "charge ann1 3000"
+    ]
+   },
+   {
+    "in": "rent ann saw 1",
+    "out": "rented r2 s1 to ann until day 5 for 800",
+    "calls": [
+     "charge ann1 800"
+    ]
+   },
+   {
+    "in": "customer show ann",
+    "out": "customer ann account ann1 backup none balance 0\nr1 drill d1 day 1 due 2 returned day 4\nr2 saw s1 day 4 due 5 open",
+    "calls": []
+   },
+   {
+    "in": "pay ann",
+    "out": "error customer ann owes nothing",
+    "calls": []
+   },
+   {
+    "in": "pay ann",
+    "out": "error customer ann owes nothing",
+    "calls": []
+   },
+   {
+    "in": "rent ann saw 1",
+    "out": "error no saw available",
+    "calls": []
+   },
+   {
+    "in": "report revenue",
+    "out": "rent 2300\nextend 0\nfee 3000\npay 0\nrefund 0\nwaived 0\nnet 5300\nowed 0",
+    "calls": []
+   },
+   {
+    "in": "report ledger",
+    "out": "1 charge ann ann1 1500 rent r1\n2 charge ann ann1 3000 fee r1\n3 charge ann ann1 800 rent r2",
+    "calls": []
+   }
+  ]
+ },
+ {
+  "name": "cancel_same_day",
+  "steps": [
+   {
+    "in": "category add drill 1500",
+    "out": "category drill rate 1500",
+    "calls": []
+   },
+   {
+    "in": "category add saw 800",
+    "out": "category saw rate 800",
+    "calls": []
+   },
+   {
+    "in": "category add ladder 333",
+    "out": "category ladder rate 333",
+    "calls": []
+   },
+   {
+    "in": "item add d1 drill",
+    "out": "item d1 added to drill",
+    "calls": []
+   },
+   {
+    "in": "item add d2 drill",
+    "out": "item d2 added to drill",
+    "calls": []
+   },
+   {
+    "in": "item add s1 saw",
+    "out": "item s1 added to saw",
+    "calls": []
+   },
+   {
+    "in": "item add l1 ladder",
+    "out": "item l1 added to ladder",
+    "calls": []
+   },
+   {
+    "in": "customer add ann ann1",
+    "out": "customer ann added",
+    "calls": [
+     "verify ann1"
+    ]
+   },
+   {
+    "in": "customer add bob bob1",
+    "out": "customer bob added",
+    "calls": [
+     "verify bob1"
+    ]
+   },
+   {
+    "in": "day 2",
+    "out": "day 2",
+    "calls": []
+   },
+   {
+    "in": "rent ann drill 3",
+    "out": "rented r1 d1 to ann until day 5 for 4500",
+    "calls": [
+     "charge ann1 4500"
+    ]
+   },
+   {
+    "in": "extend r1 2",
+    "out": "extended r1 until day 7 for 3000",
+    "calls": [
+     "charge ann1 3000"
+    ]
+   },
+   {
+    "in": "cancel r1",
+    "out": "cancelled r1 refund 7500",
+    "calls": [
+     "refund ann1 7500"
+    ]
+   },
+   {
+    "in": "report items",
+    "out": "d1 drill available\nd2 drill available\ns1 saw available\nl1 ladder available",
+    "calls": []
+   },
+   {
+    "in": "customer show ann",
+    "out": "customer ann account ann1 backup none balance 0\nr1 drill d1 day 2 due 7 cancelled",
+    "calls": []
+   },
+   {
+    "in": "report revenue",
+    "out": "rent 4500\nextend 3000\nfee 0\npay 0\nrefund 7500\nwaived 0\nnet 0\nowed 0",
+    "calls": []
+   },
+   {
+    "in": "report ledger",
+    "out": "1 charge ann ann1 4500 rent r1\n2 charge ann ann1 3000 extend r1\n3 refund ann ann1 7500 cancel r1",
+    "calls": []
+   },
+   {
+    "in": "report open",
+    "out": "no open rentals",
+    "calls": []
+   }
+  ]
+ },
+ {
+  "name": "report_open_order",
+  "steps": [
+   {
+    "in": "category add drill 1500",
+    "out": "category drill rate 1500",
+    "calls": []
+   },
+   {
+    "in": "category add saw 800",
+    "out": "category saw rate 800",
+    "calls": []
+   },
+   {
+    "in": "category add ladder 333",
+    "out": "category ladder rate 333",
+    "calls": []
+   },
+   {
+    "in": "item add d1 drill",
+    "out": "item d1 added to drill",
+    "calls": []
+   },
+   {
+    "in": "item add d2 drill",
+    "out": "item d2 added to drill",
+    "calls": []
+   },
+   {
+    "in": "item add s1 saw",
+    "out": "item s1 added to saw",
+    "calls": []
+   },
+   {
+    "in": "item add l1 ladder",
+    "out": "item l1 added to ladder",
+    "calls": []
+   },
+   {
+    "in": "customer add ann ann1",
+    "out": "customer ann added",
+    "calls": [
+     "verify ann1"
+    ]
+   },
+   {
+    "in": "customer add bob bob1",
+    "out": "customer bob added",
+    "calls": [
+     "verify bob1"
+    ]
+   },
+   {
+    "in": "item add d3 drill",
+    "out": "item d3 added to drill",
+    "calls": []
+   },
+   {
+    "in": "rent ann drill 5",
+    "out": "rented r1 d1 to ann until day 6 for 7500",
+    "calls": [
+     "charge ann1 7500"
+    ]
+   },
+   {
+    "in": "rent bob drill 2",
+    "out": "rented r2 d2 to bob until day 3 for 3000",
+    "calls": [
+     "charge bob1 3000"
+    ]
+   },
+   {
+    "in": "rent ann saw 5",
+    "out": "rented r3 s1 to ann until day 6 for 4000",
+    "calls": [
+     "charge ann1 4000"
+    ]
+   },
+   {
+    "in": "rent bob ladder 2",
+    "out": "rented r4 l1 to bob until day 3 for 666",
+    "calls": [
+     "charge bob1 666"
+    ]
+   },
+   {
+    "in": "report open",
+    "out": "r2 bob drill d2 due 3\nr4 bob ladder l1 due 3\nr1 ann drill d1 due 6\nr3 ann saw s1 due 6",
+    "calls": []
+   },
+   {
+    "in": "day 4",
+    "out": "day 4",
+    "calls": []
+   },
+   {
+    "in": "extend r2 4",
+    "out": "error rental r2 is overdue",
+    "calls": []
+   },
+   {
+    "in": "report open",
+    "out": "r2 bob drill d2 due 3 overdue 1 fee 0\nr4 bob ladder l1 due 3 overdue 1 fee 0\nr1 ann drill d1 due 6\nr3 ann saw s1 due 6",
+    "calls": []
+   },
+   {
+    "in": "day 7",
+    "out": "day 7",
+    "calls": []
+   },
+   {
+    "in": "report open",
+    "out": "r2 bob drill d2 due 3 overdue 4 fee 9000\nr4 bob ladder l1 due 3 overdue 4 fee 1998\nr1 ann drill d1 due 6 overdue 1 fee 0\nr3 ann saw s1 due 6 overdue 1 fee 0",
+    "calls": []
+   },
+   {
+    "in": "day 9",
+    "out": "day 9",
+    "calls": []
+   },
+   {
+    "in": "report open",
+    "out": "r2 bob drill d2 due 3 overdue 6 fee 15000\nr4 bob ladder l1 due 3 overdue 6 fee 3330\nr1 ann drill d1 due 6 overdue 3 fee 6000\nr3 ann saw s1 due 6 overdue 3 fee 3200",
+    "calls": []
+   }
+  ]
+ },
+ {
+  "name": "lost_tools",
+  "steps": [
+   {
+    "in": "category add drill 1500",
+    "out": "category drill rate 1500",
+    "calls": []
+   },
+   {
+    "in": "category add saw 800",
+    "out": "category saw rate 800",
+    "calls": []
+   },
+   {
+    "in": "category add ladder 333",
+    "out": "category ladder rate 333",
+    "calls": []
+   },
+   {
+    "in": "item add d1 drill",
+    "out": "item d1 added to drill",
+    "calls": []
+   },
+   {
+    "in": "item add d2 drill",
+    "out": "item d2 added to drill",
+    "calls": []
+   },
+   {
+    "in": "item add s1 saw",
+    "out": "item s1 added to saw",
+    "calls": []
+   },
+   {
+    "in": "item add l1 ladder",
+    "out": "item l1 added to ladder",
+    "calls": []
+   },
+   {
+    "in": "customer add ann ann1",
+    "out": "customer ann added",
+    "calls": [
+     "verify ann1"
+    ]
+   },
+   {
+    "in": "customer add bob bob1",
+    "out": "customer bob added",
+    "calls": [
+     "verify bob1"
+    ]
+   },
+   {
+    "in": "day 1",
+    "out": "day 1",
+    "calls": []
+   },
+   {
+    "in": "rent ann drill 3",
+    "out": "rented r1 d1 to ann until day 4 for 4500",
+    "calls": [
+     "charge ann1 4500"
+    ]
+   },
+   {
+    "in": "day 6",
+    "out": "day 6",
+    "calls": []
+   },
+   {
+    "in": "lost r1",
+    "out": "lost r1 item d1 fee 30000 added to balance\nlate 2 days fee 3000 added to balance",
+    "calls": []
+   },
+   {
+    "in": "report items",
+    "out": "d1 drill lost r1\nd2 drill available\ns1 saw available\nl1 ladder available",
+    "calls": []
+   },
+   {
+    "in": "customer show ann",
+    "out": "customer ann account ann1 backup none balance 33000\nr1 drill d1 day 1 due 4 lost day 6",
+    "calls": []
+   },
+   {
+    "in": "report customers",
+    "out": "ann account ann1 backup none open 0 lost 1 balance 33000\nbob account bob1 backup none open 0 lost 0 balance 0",
+    "calls": []
+   },
+   {
+    "in": "report categories",
+    "out": "drill rate 1500 items 2 available 1 rented 0 repair 0 retired 0 lost 1\nsaw rate 800 items 1 available 1 rented 0 repair 0 retired 0 lost 0\nladder rate 333 items 1 available 1 rented 0 repair 0 retired 0 lost 0",
+    "calls": []
+   },
+   {
+    "in": "report open",
+    "out": "no open rentals",
+    "calls": []
+   },
+   {
+    "in": "extend r1 1",
+    "out": "error rental r1 is lost",
+    "calls": []
+   },
+   {
+    "in": "lost r1",
+    "out": "error rental r1 is lost",
+    "calls": []
+   },
+   {
+    "in": "return r1",
+    "out": "error rental r1 is lost",
+    "calls": []
+   },
+   {
+    "in": "item repair d1",
+    "out": "error item d1 is lost",
+    "calls": []
+   },
+   {
+    "in": "item found d2",
+    "out": "error item d2 is available",
+    "calls": []
+   },
+   {
+    "in": "item found d1",
+    "out": "item d1 found in repair",
+    "calls": []
+   },
+   {
+    "in": "item found d1",
+    "out": "error item d1 is repair",
+    "calls": []
+   },
+   {
+    "in": "report items",
+    "out": "d1 drill repair\nd2 drill available\ns1 saw available\nl1 ladder available",
+    "calls": []
+   },
+   {
+    "in": "customer show ann",
+    "out": "customer ann account ann1 backup none balance 33000\nr1 drill d1 day 1 due 4 lost day 6",
+    "calls": []
+   },
+   {
+    "in": "item retire d1",
+    "out": "item d1 retired",
+    "calls": []
+   },
+   {
+    "in": "item found d1",
+    "out": "error item d1 is retired",
+    "calls": []
+   },
+   {
+    "in": "lost",
+    "out": "error usage: lost RENTAL",
+    "calls": []
+   },
+   {
+    "in": "item found",
+    "out": "error usage: item found CODE",
+    "calls": []
+   }
+  ]
+ },
+ {
+  "name": "late_fee_punctual_ann",
+  "steps": [
+   {
+    "in": "category add drill 1500",
+    "out": "category drill rate 1500",
+    "calls": []
+   },
+   {
+    "in": "category add saw 800",
+    "out": "category saw rate 800",
+    "calls": []
+   },
+   {
+    "in": "category add ladder 333",
+    "out": "category ladder rate 333",
+    "calls": []
+   },
+   {
+    "in": "item add d1 drill",
+    "out": "item d1 added to drill",
+    "calls": []
+   },
+   {
+    "in": "item add d2 drill",
+    "out": "item d2 added to drill",
+    "calls": []
+   },
+   {
+    "in": "item add d3 drill",
+    "out": "item d3 added to drill",
+    "calls": []
+   },
+   {
+    "in": "item add s1 saw",
+    "out": "item s1 added to saw",
+    "calls": []
+   },
+   {
+    "in": "item add l1 ladder",
+    "out": "item l1 added to ladder",
+    "calls": []
+   },
+   {
+    "in": "customer add ann ann1",
+    "out": "customer ann added",
+    "calls": [
+     "verify ann1"
+    ]
+   },
+   {
+    "in": "customer add bob bob1",
+    "out": "customer bob added",
+    "calls": [
+     "verify bob1"
+    ]
+   },
+   {
+    "in": "rent ann drill 1",
+    "out": "rented r1 d1 to ann until day 2 for 1500",
+    "calls": [
+     "charge ann1 1500"
+    ]
+   },
+   {
+    "in": "rent ann drill 2",
+    "out": "rented r2 d2 to ann until day 3 for 3000",
+    "calls": [
+     "charge ann1 3000"
+    ]
+   },
+   {
+    "in": "day 6",
+    "out": "day 6",
+    "calls": []
+   },
+   {
+    "in": "report open",
+    "out": "r1 ann drill d1 due 2 overdue 4 fee 9000\nr2 ann drill d2 due 3 overdue 3 fee 6000",
+    "calls": []
+   },
+   {
+    "in": "return r1",
+    "out": "returned r1 item d1 available\nlate 4 days fee 9000 charged",
+    "calls": [
+     "charge ann1 9000"
+    ]
+   },
+   {
+    "in": "report open",
+    "out": "r2 ann drill d2 due 3 overdue 3 fee 9000",
+    "calls": []
+   },
+   {
+    "in": "customer show ann",
+    "out": "customer ann account ann1 backup none balance 0\nr1 drill d1 day 1 due 2 returned day 6\nr2 drill d2 day 1 due 3 overdue 3 fee 9000",
+    "calls": []
+   }
+  ]
+ },
+ {
+  "name": "late_fee_punctual_bob",
+  "steps": [
+   {
+    "in": "category add drill 1500",
+    "out": "category drill rate 1500",
+    "calls": []
+   },
+   {
+    "in": "category add saw 800",
+    "out": "category saw rate 800",
+    "calls": []
+   },
+   {
+    "in": "category add ladder 333",
+    "out": "category ladder rate 333",
+    "calls": []
+   },
+   {
+    "in": "item add d1 drill",
+    "out": "item d1 added to drill",
+    "calls": []
+   },
+   {
+    "in": "item add d2 drill",
+    "out": "item d2 added to drill",
+    "calls": []
+   },
+   {
+    "in": "item add d3 drill",
+    "out": "item d3 added to drill",
+    "calls": []
+   },
+   {
+    "in": "item add s1 saw",
+    "out": "item s1 added to saw",
+    "calls": []
+   },
+   {
+    "in": "item add l1 ladder",
+    "out": "item l1 added to ladder",
+    "calls": []
+   },
+   {
+    "in": "customer add ann ann1",
+    "out": "customer ann added",
+    "calls": [
+     "verify ann1"
+    ]
+   },
+   {
+    "in": "customer add bob bob1",
+    "out": "customer bob added",
+    "calls": [
+     "verify bob1"
+    ]
+   },
+   {
+    "in": "rent bob drill 1",
+    "out": "rented r1 d1 to bob until day 2 for 1500",
+    "calls": [
+     "charge bob1 1500"
+    ]
+   },
+   {
+    "in": "day 3",
+    "out": "day 3",
+    "calls": []
+   },
+   {
+    "in": "return r1",
+    "out": "returned r1 item d1 available\nlate 1 days fee 0 added to balance",
+    "calls": []
+   },
+   {
+    "in": "rent bob drill 1",
+    "out": "rented r2 d1 to bob until day 4 for 1500",
+    "calls": [
+     "charge bob1 1500"
+    ]
+   },
+   {
+    "in": "day 6",
+    "out": "day 6",
+    "calls": []
+   },
+   {
+    "in": "return r2",
+    "out": "returned r2 item d1 available\nlate 2 days fee 6000 charged",
+    "calls": [
+     "charge bob1 6000"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "backup_example",
+  "steps": [
+   {
+    "in": "category add drill 1500",
+    "out": "category drill rate 1500",
+    "calls": []
+   },
+   {
+    "in": "category add saw 800",
+    "out": "category saw rate 800",
+    "calls": []
+   },
+   {
+    "in": "category add ladder 333",
+    "out": "category ladder rate 333",
+    "calls": []
+   },
+   {
+    "in": "item add d1 drill",
+    "out": "item d1 added to drill",
+    "calls": []
+   },
+   {
+    "in": "item add d2 drill",
+    "out": "item d2 added to drill",
+    "calls": []
+   },
+   {
+    "in": "item add s1 saw",
+    "out": "item s1 added to saw",
+    "calls": []
+   },
+   {
+    "in": "item add l1 ladder",
+    "out": "item l1 added to ladder",
+    "calls": []
+   },
+   {
+    "in": "customer add ann ann1",
+    "out": "customer ann added",
+    "calls": [
+     "verify ann1"
+    ]
+   },
+   {
+    "in": "customer add bob bob1",
+    "out": "customer bob added",
+    "calls": [
+     "verify bob1"
+    ]
+   },
+   {
+    "in": "customer add cat bad1 cat2",
+    "out": "customer cat added",
+    "calls": [
+     "verify bad1",
+     "verify cat2"
+    ]
+   },
+   {
+    "in": "rent cat drill 2",
+    "out": "rented r1 d1 to cat until day 3 for 3000 from backup cat2",
+    "calls": [
+     "charge bad1 3000",
+     "charge cat2 3000"
+    ]
+   },
+   {
+    "in": "customer show cat",
+    "out": "customer cat account bad1 backup cat2 balance 0\nr1 drill d1 day 1 due 3 open",
+    "calls": []
+   },
+   {
+    "in": "report customers",
+    "out": "ann account ann1 backup none open 0 lost 0 balance 0\nbob account bob1 backup none open 0 lost 0 balance 0\ncat account bad1 backup cat2 open 1 lost 0 balance 0",
+    "calls": []
+   },
+   {
+    "in": "cancel r1",
+    "out": "cancelled r1 refund 3000",
+    "calls": [
+     "refund cat2 3000"
+    ]
+   },
+   {
+    "in": "customer add dan down1 dan2",
+    "out": "customer dan added",
+    "calls": [
+     "verify down1",
+     "verify dan2"
+    ]
+   },
+   {
+    "in": "rent dan drill 2",
+    "out": "error payment service unavailable",
+    "calls": [
+     "charge down1 3000"
+    ]
+   },
+   {
+    "in": "customer backup ann ann1",
+    "out": "error backup must differ from account",
+    "calls": []
+   },
+   {
+    "in": "customer backup ann ann2",
+    "out": "customer ann backup ann2",
+    "calls": [
+     "verify ann2"
+    ]
+   },
+   {
+    "in": "customer nobackup ann",
+    "out": "customer ann backup none",
+    "calls": []
+   },
+   {
+    "in": "customer nobackup ann",
+    "out": "error customer ann has no backup",
+    "calls": []
+   }
+  ]
+ },
+ {
+  "name": "backup_paths",
+  "steps": [
+   {
+    "in": "category add drill 1500",
+    "out": "category drill rate 1500",
+    "calls": []
+   },
+   {
+    "in": "category add saw 800",
+    "out": "category saw rate 800",
+    "calls": []
+   },
+   {
+    "in": "category add ladder 333",
+    "out": "category ladder rate 333",
+    "calls": []
+   },
+   {
+    "in": "item add d1 drill",
+    "out": "item d1 added to drill",
+    "calls": []
+   },
+   {
+    "in": "item add d2 drill",
+    "out": "item d2 added to drill",
+    "calls": []
+   },
+   {
+    "in": "item add s1 saw",
+    "out": "item s1 added to saw",
+    "calls": []
+   },
+   {
+    "in": "item add l1 ladder",
+    "out": "item l1 added to ladder",
+    "calls": []
+   },
+   {
+    "in": "customer add ann ann1",
+    "out": "customer ann added",
+    "calls": [
+     "verify ann1"
+    ]
+   },
+   {
+    "in": "customer add bob bob1",
+    "out": "customer bob added",
+    "calls": [
+     "verify bob1"
+    ]
+   },
+   {
+    "in": "day 5",
+    "out": "day 5",
+    "calls": []
+   },
+   {
+    "in": "customer add eve bad2",
+    "out": "customer eve added",
+    "calls": [
+     "verify bad2"
+    ]
+   },
+   {
+    "in": "rent eve drill 1",
+    "out": "error payment declined",
+    "calls": [
+     "charge bad2 1500"
+    ]
+   },
+   {
+    "in": "customer backup eve ann2",
+    "out": "customer eve backup ann2",
+    "calls": [
+     "verify ann2"
+    ]
+   },
+   {
+    "in": "rent eve drill 1",
+    "out": "rented r1 d1 to eve until day 6 for 1500 from backup ann2",
+    "calls": [
+     "charge bad2 1500",
+     "charge ann2 1500"
+    ]
+   },
+   {
+    "in": "extend r1 1",
+    "out": "extended r1 until day 7 for 1500 from backup ann2",
+    "calls": [
+     "charge bad2 1500",
+     "charge ann2 1500"
+    ]
+   },
+   {
+    "in": "day 9",
+    "out": "day 9",
+    "calls": []
+   },
+   {
+    "in": "return r1",
+    "out": "returned r1 item d1 available\nlate 2 days fee 3000 charged from backup ann2",
+    "calls": [
+     "charge bad2 3000",
+     "charge ann2 3000"
+    ]
+   },
+   {
+    "in": "pay eve",
+    "out": "error customer eve owes nothing",
+    "calls": []
+   },
+   {
+    "in": "pay eve",
+    "out": "error customer eve owes nothing",
+    "calls": []
+   },
+   {
+    "in": "customer show eve",
+    "out": "customer eve account bad2 backup ann2 balance 0\nr1 drill d1 day 5 due 7 returned day 9",
+    "calls": []
+   },
+   {
+    "in": "customer nobackup eve",
+    "out": "customer eve backup none",
+    "calls": []
+   },
+   {
+    "in": "customer account eve ann2",
+    "out": "customer eve account ann2",
+    "calls": [
+     "verify ann2"
+    ]
+   },
+   {
+    "in": "customer add fay bad3 bad3",
+    "out": "error backup must differ from account",
+    "calls": []
+   }
+  ]
+ },
+ {
+  "name": "limit_example",
+  "steps": [
+   {
+    "in": "category add drill 1500",
+    "out": "category drill rate 1500",
+    "calls": []
+   },
+   {
+    "in": "category add saw 800",
+    "out": "category saw rate 800",
+    "calls": []
+   },
+   {
+    "in": "category add ladder 333",
+    "out": "category ladder rate 333",
+    "calls": []
+   },
+   {
+    "in": "item add d1 drill",
+    "out": "item d1 added to drill",
+    "calls": []
+   },
+   {
+    "in": "item add d2 drill",
+    "out": "item d2 added to drill",
+    "calls": []
+   },
+   {
+    "in": "item add s1 saw",
+    "out": "item s1 added to saw",
+    "calls": []
+   },
+   {
+    "in": "item add l1 ladder",
+    "out": "item l1 added to ladder",
+    "calls": []
+   },
+   {
+    "in": "customer add ann ann1",
+    "out": "customer ann added",
+    "calls": [
+     "verify ann1"
+    ]
+   },
+   {
+    "in": "customer add bob bob1",
+    "out": "customer bob added",
+    "calls": [
+     "verify bob1"
+    ]
+   },
+   {
+    "in": "customer add lea low1",
+    "out": "customer lea added",
+    "calls": [
+     "verify low1"
+    ]
+   },
+   {
+    "in": "rent lea drill 5",
+    "out": "error payment over limit 5000",
+    "calls": [
+     "charge low1 7500"
+    ]
+   },
+   {
+    "in": "rent lea drill 3",
+    "out": "rented r1 d1 to lea until day 4 for 4500",
+    "calls": [
+     "charge low1 4500"
+    ]
+   },
+   {
+    "in": "day 8",
+    "out": "day 8",
+    "calls": []
+   },
+   {
+    "in": "return r1",
+    "out": "returned r1 item d1 available\nlate 4 days fee 9000 added to balance",
+    "calls": [
+     "charge low1 9000"
+    ]
+   },
+   {
+    "in": "pay lea",
+    "out": "paid 5000 by lea still owes 4000",
+    "calls": [
+     "charge low1 9000",
+     "charge low1 5000"
+    ]
+   },
+   {
+    "in": "pay lea",
+    "out": "paid 4000 by lea",
+    "calls": [
+     "charge low1 4000"
+    ]
+   },
+   {
+    "in": "customer add max low2 max2",
+    "out": "customer max added",
+    "calls": [
+     "verify low2",
+     "verify max2"
+    ]
+   },
+   {
+    "in": "rent max drill 5",
+    "out": "rented r2 d1 to max until day 13 for 7500 from backup max2",
+    "calls": [
+     "charge low2 7500",
+     "charge max2 7500"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "limit_backup_paths",
+  "steps": [
+   {
+    "in": "category add drill 1500",
+    "out": "category drill rate 1500",
+    "calls": []
+   },
+   {
+    "in": "category add saw 800",
+    "out": "category saw rate 800",
+    "calls": []
+   },
+   {
+    "in": "category add ladder 333",
+    "out": "category ladder rate 333",
+    "calls": []
+   },
+   {
+    "in": "item add d1 drill",
+    "out": "item d1 added to drill",
+    "calls": []
+   },
+   {
+    "in": "item add d2 drill",
+    "out": "item d2 added to drill",
+    "calls": []
+   },
+   {
+    "in": "item add s1 saw",
+    "out": "item s1 added to saw",
+    "calls": []
+   },
+   {
+    "in": "item add l1 ladder",
+    "out": "item l1 added to ladder",
+    "calls": []
+   },
+   {
+    "in": "customer add ann ann1",
+    "out": "customer ann added",
+    "calls": [
+     "verify ann1"
+    ]
+   },
+   {
+    "in": "customer add bob bob1",
+    "out": "customer bob added",
+    "calls": [
+     "verify bob1"
+    ]
+   },
+   {
+    "in": "customer add vic bad5 low5",
+    "out": "customer vic added",
+    "calls": [
+     "verify bad5",
+     "verify low5"
+    ]
+   },
+   {
+    "in": "rent vic drill 1",
+    "out": "rented r1 d1 to vic until day 2 for 1500 from backup low5",
+    "calls": [
+     "charge bad5 1500",
+     "charge low5 1500"
+    ]
+   },
+   {
+    "in": "lost r1",
+    "out": "lost r1 item d1 fee 30000 added to balance",
+    "calls": []
+   },
+   {
+    "in": "customer show vic",
+    "out": "customer vic account bad5 backup low5 balance 30000\nr1 drill d1 day 1 due 2 lost day 1",
+    "calls": []
+   },
+   {
+    "in": "pay vic",
+    "out": "paid 5000 by vic from backup low5 still owes 25000",
+    "calls": [
+     "charge bad5 30000",
+     "charge low5 30000",
+     "charge low5 5000"
+    ]
+   },
+   {
+    "in": "rent vic drill 2",
+    "out": "error customer vic owes 25000",
+    "calls": []
+   },
+   {
+    "in": "customer nobackup vic",
+    "out": "customer vic backup none",
+    "calls": []
+   },
+   {
+    "in": "pay vic",
+    "out": "error payment declined",
+    "calls": [
+     "charge bad5 25000"
+    ]
+   },
+   {
+    "in": "customer backup vic low5",
+    "out": "customer vic backup low5",
+    "calls": [
+     "verify low5"
+    ]
+   },
+   {
+    "in": "pay vic",
+    "out": "paid 5000 by vic from backup low5 still owes 20000",
+    "calls": [
+     "charge bad5 25000",
+     "charge low5 25000",
+     "charge low5 5000"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "fee_at_counter_example",
+  "steps": [
+   {
+    "in": "category add drill 1500",
+    "out": "category drill rate 1500",
+    "calls": []
+   },
+   {
+    "in": "category add saw 800",
+    "out": "category saw rate 800",
+    "calls": []
+   },
+   {
+    "in": "category add ladder 333",
+    "out": "category ladder rate 333",
+    "calls": []
+   },
+   {
+    "in": "item add d1 drill",
+    "out": "item d1 added to drill",
+    "calls": []
+   },
+   {
+    "in": "item add d2 drill",
+    "out": "item d2 added to drill",
+    "calls": []
+   },
+   {
+    "in": "item add s1 saw",
+    "out": "item s1 added to saw",
+    "calls": []
+   },
+   {
+    "in": "item add l1 ladder",
+    "out": "item l1 added to ladder",
+    "calls": []
+   },
+   {
+    "in": "customer add ann ann1",
+    "out": "customer ann added",
+    "calls": [
+     "verify ann1"
+    ]
+   },
+   {
+    "in": "customer add bob bob1",
+    "out": "customer bob added",
+    "calls": [
+     "verify bob1"
+    ]
+   },
+   {
+    "in": "rent ann drill 2",
+    "out": "rented r1 d1 to ann until day 3 for 3000",
+    "calls": [
+     "charge ann1 3000"
+    ]
+   },
+   {
+    "in": "rent bob drill 2",
+    "out": "rented r2 d2 to bob until day 3 for 3000",
+    "calls": [
+     "charge bob1 3000"
+    ]
+   },
+   {
+    "in": "customer account bob bad1",
+    "out": "customer bob account bad1",
+    "calls": [
+     "verify bad1"
+    ]
+   },
+   {
+    "in": "day 6",
+    "out": "day 6",
+    "calls": []
+   },
+   {
+    "in": "return r1",
+    "out": "returned r1 item d1 available\nlate 3 days fee 6000 charged",
+    "calls": [
+     "charge ann1 6000"
+    ]
+   },
+   {
+    "in": "return r2",
+    "out": "returned r2 item d2 available\nlate 3 days fee 6000 added to balance",
+    "calls": [
+     "charge bad1 6000"
+    ]
+   },
+   {
+    "in": "report revenue",
+    "out": "rent 6000\nextend 0\nfee 6000\npay 0\nrefund 0\nwaived 0\nnet 12000\nowed 6000",
+    "calls": []
+   },
+   {
+    "in": "report ledger",
+    "out": "1 charge ann ann1 3000 rent r1\n2 charge bob bob1 3000 rent r2\n3 charge ann ann1 6000 fee r1",
+    "calls": []
+   }
+  ]
+ },
+ {
+  "name": "fee_at_counter_limit",
+  "steps": [
+   {
+    "in": "category add drill 1500",
+    "out": "category drill rate 1500",
+    "calls": []
+   },
+   {
+    "in": "category add saw 800",
+    "out": "category saw rate 800",
+    "calls": []
+   },
+   {
+    "in": "category add ladder 333",
+    "out": "category ladder rate 333",
+    "calls": []
+   },
+   {
+    "in": "item add d1 drill",
+    "out": "item d1 added to drill",
+    "calls": []
+   },
+   {
+    "in": "item add d2 drill",
+    "out": "item d2 added to drill",
+    "calls": []
+   },
+   {
+    "in": "customer add lea low1",
+    "out": "customer lea added",
+    "calls": [
+     "verify low1"
+    ]
+   },
+   {
+    "in": "rent lea drill 2",
+    "out": "rented r1 d1 to lea until day 3 for 3000",
+    "calls": [
+     "charge low1 3000"
+    ]
+   },
+   {
+    "in": "day 4",
+    "out": "day 4",
+    "calls": []
+   },
+   {
+    "in": "return r1",
+    "out": "returned r1 item d1 available\nlate 1 days fee 0 added to balance",
+    "calls": []
+   },
+   {
+    "in": "rent lea drill 2",
+    "out": "rented r2 d1 to lea until day 6 for 3000",
+    "calls": [
+     "charge low1 3000"
+    ]
+   },
+   {
+    "in": "day 9",
+    "out": "day 9",
+    "calls": []
+   },
+   {
+    "in": "return r2",
+    "out": "returned r2 item d1 available\nlate 3 days fee 9000 added to balance",
+    "calls": [
+     "charge low1 9000"
+    ]
+   },
+   {
+    "in": "customer show lea",
+    "out": "customer lea account low1 backup none balance 9000\nr1 drill d1 day 1 due 3 returned day 4\nr2 drill d1 day 4 due 6 returned day 9",
+    "calls": []
+   }
+  ]
+ },
+ {
+  "name": "debtors_example",
+  "steps": [
+   {
+    "in": "category add drill 1500",
+    "out": "category drill rate 1500",
+    "calls": []
+   },
+   {
+    "in": "category add saw 800",
+    "out": "category saw rate 800",
+    "calls": []
+   },
+   {
+    "in": "category add ladder 333",
+    "out": "category ladder rate 333",
+    "calls": []
+   },
+   {
+    "in": "item add d1 drill",
+    "out": "item d1 added to drill",
+    "calls": []
+   },
+   {
+    "in": "item add d2 drill",
+    "out": "item d2 added to drill",
+    "calls": []
+   },
+   {
+    "in": "item add s1 saw",
+    "out": "item s1 added to saw",
+    "calls": []
+   },
+   {
+    "in": "item add l1 ladder",
+    "out": "item l1 added to ladder",
+    "calls": []
+   },
+   {
+    "in": "customer add ann ann1",
+    "out": "customer ann added",
+    "calls": [
+     "verify ann1"
+    ]
+   },
+   {
+    "in": "customer add bob bob1",
+    "out": "customer bob added",
+    "calls": [
+     "verify bob1"
+    ]
+   },
+   {
+    "in": "day 2",
+    "out": "day 2",
+    "calls": []
+   },
+   {
+    "in": "customer add cy cy1",
+    "out": "customer cy added",
+    "calls": [
+     "verify cy1"
+    ]
+   },
+   {
+    "in": "rent ann drill 1",
+    "out": "rented r1 d1 to ann until day 3 for 1500",
+    "calls": [
+     "charge ann1 1500"
+    ]
+   },
+   {
+    "in": "rent ann drill 3",
+    "out": "rented r2 d2 to ann until day 5 for 4500",
+    "calls": [
+     "charge ann1 4500"
+    ]
+   },
+   {
+    "in": "rent bob saw 2",
+    "out": "rented r3 s1 to bob until day 4 for 1600",
+    "calls": [
+     "charge bob1 1600"
+    ]
+   },
+   {
+    "in": "rent cy ladder 1",
+    "out": "rented r4 l1 to cy until day 3 for 333",
+    "calls": [
+     "charge cy1 333"
+    ]
+   },
+   {
+    "in": "customer account ann bad1",
+    "out": "customer ann account bad1",
+    "calls": [
+     "verify bad1"
+    ]
+   },
+   {
+    "in": "day 5",
+    "out": "day 5",
+    "calls": []
+   },
+   {
+    "in": "report debtors",
+    "out": "ann owes 0 overdue 1 accrued 3000 lost 0 since day 1 last paid never\nbob owes 0 overdue 1 accrued 0 lost 0 since day 1 last paid never\ncy owes 0 overdue 1 accrued 666 lost 0 since day 2 last paid never\ntotal owes 0 accrued 3666",
+    "calls": []
+   },
+   {
+    "in": "return r1",
+    "out": "returned r1 item d1 available\nlate 2 days fee 3000 added to balance",
+    "calls": [
+     "charge bad1 3000"
+    ]
+   },
+   {
+    "in": "lost r3",
+    "out": "lost r3 item s1 fee 16000 added to balance\nlate 1 days fee 0 added to balance",
+    "calls": []
+   },
+   {
+    "in": "report debtors",
+    "out": "ann owes 3000 overdue 0 accrued 0 lost 0 since day 1 last paid never\nbob owes 16000 overdue 0 accrued 0 lost 1 since day 1 last paid never\ncy owes 0 overdue 1 accrued 666 lost 0 since day 2 last paid never\ntotal owes 19000 accrued 666",
+    "calls": []
+   },
+   {
+    "in": "customer account ann ann2",
+    "out": "customer ann account ann2",
+    "calls": [
+     "verify ann2"
+    ]
+   },
+   {
+    "in": "pay ann",
+    "out": "paid 3000 by ann",
+    "calls": [
+     "charge ann2 3000"
+    ]
+   },
+   {
+    "in": "day 7",
+    "out": "day 7",
+    "calls": []
+   },
+   {
+    "in": "report debtors",
+    "out": "ann owes 0 overdue 1 accrued 6000 lost 0 since day 1 last paid day 5\nbob owes 16000 overdue 0 accrued 0 lost 1 since day 1 last paid never\ncy owes 0 overdue 1 accrued 1998 lost 0 since day 2 last paid never\ntotal owes 16000 accrued 7998",
+    "calls": []
+   },
+   {
+    "in": "report debtors extra",
+    "out": "error usage: report debtors",
+    "calls": []
+   }
+  ]
+ },
+ {
+  "name": "debtors_none",
+  "steps": [
+   {
+    "in": "report debtors",
+    "out": "no debtors",
+    "calls": []
+   },
+   {
+    "in": "customer add ann ann1",
+    "out": "customer ann added",
+    "calls": [
+     "verify ann1"
+    ]
+   },
+   {
+    "in": "report debtors",
+    "out": "no debtors",
+    "calls": []
+   }
+  ]
+ }
+]

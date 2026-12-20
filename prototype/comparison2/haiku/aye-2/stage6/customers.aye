@@ -1,0 +1,141 @@
+module hire.customers
+
+use hire.payments
+
+/// A customer: the provider account charged for them, an optional backup
+/// account tried when that one declines, the money they owe the shop in cents
+/// (never below 0), the day they were added, and the day of their last payment
+/// of the balance, if any.
+pub record Customer { name: Str, account: Str, backup: Str? = none, balance: Int, added_on: Int, last_paid: Int? = none }
+
+/// All customers, in the order they were added.
+pub record Customers { list: List<Customer> }
+
+pub enum CustomerError {
+  Exists(name: Str),
+  Unknown(name: Str),
+  /// The customer owes money, so may not hire more.
+  Owes(name: Str, balance: Int),
+  /// The customer owes nothing, so there is nothing to collect.
+  OwesNothing(name: Str),
+  /// Less is owed than was asked to be taken off the balance.
+  OwesOnly(name: Str, balance: Int),
+  /// The backup account is the main account.
+  BackupSame,
+  /// The customer has no backup account to remove.
+  NoBackup(name: Str),
+}
+
+/// Why the provider did not accept an account.
+pub enum AccountError {
+  /// The provider has no such account.
+  Invalid(account: Str),
+  /// The provider could not be reached.
+  Unavailable,
+}
+
+/// No customers.
+pub fn empty() -> Customers { Customers(list: []) }
+
+/// The customer called `name`, or none.
+pub fn find(customers: Customers, name: Str) -> Customer? {
+  customers.list.filter(c => c.name == name).first()
+}
+
+/// The customer called `name`; fails when there is none.
+pub fn get(customers: Customers, name: Str) -> Customer ! CustomerError {
+  find(customers, name: name) else { fail CustomerError.Unknown(name) }
+}
+
+/// Adds a customer owing nothing, with an optional backup account. Checks
+/// the name, then the backup against the account, then the account and the
+/// backup with the provider (one `verify` call each).
+pub fn add(customers: Customers, name: Str, account: Str, backup: Str?, today: Int) -> Customers
+  ! CustomerError | AccountError uses payments.Provider
+{
+  if let _ = find(customers, name: name) { fail CustomerError.Exists(name) }
+  if same_as(backup, account: account) { fail CustomerError.BackupSame }
+  check_account(account)?
+  if let b = backup { check_account(b)? }
+  let added = Customer(name: name, account: account, backup: backup, balance: 0, added_on: today)
+  Customers(list: customers.list.concat([added]))
+}
+
+/// Gives an existing customer a new main account, after checking it with the
+/// provider (also when it is the same account).
+pub fn change_account(customers: Customers, name: Str, account: Str) -> Customers
+  ! CustomerError | AccountError uses payments.Provider
+{
+  let found = get(customers, name: name)?
+  if same_as(found.backup, account: account) { fail CustomerError.BackupSame }
+  check_account(account)?
+  update(customers, name: name, change: c => Customer(..c, account: account))
+}
+
+/// Sets or replaces the backup account of an existing customer, after
+/// checking it with the provider (also when it is the current backup).
+pub fn set_backup(customers: Customers, name: Str, account: Str) -> Customers
+  ! CustomerError | AccountError uses payments.Provider
+{
+  let found = get(customers, name: name)?
+  if found.account == account { fail CustomerError.BackupSame }
+  check_account(account)?
+  update(customers, name: name, change: c => Customer(..c, backup: account))
+}
+
+/// Notes that the customer paid part or all of the balance on `day`.
+pub fn record_payment(customers: Customers, name: Str, day: Int) -> Customers {
+  update(customers, name: name, change: c => Customer(..c, last_paid: day))
+}
+
+/// Removes the backup account of an existing customer.
+pub fn remove_backup(customers: Customers, name: Str) -> Customers ! CustomerError {
+  let found = get(customers, name: name)?
+  if found.backup == none { fail CustomerError.NoBackup(name) }
+  update(customers, name: name, change: c => Customer(..c, backup: none))
+}
+
+/// Fails when the customer owes money.
+pub fn require_owes_nothing(customer: Customer) ! CustomerError {
+  if customer.balance > 0 { fail CustomerError.Owes(customer.name, balance: customer.balance) }
+}
+
+/// Adds `amount` cents to what the customer owes.
+pub fn add_to_balance(customers: Customers, name: Str, amount: Int) -> Customers
+  requires amount >= 0
+{
+  update(customers, name: name, change: c => Customer(..c, balance: c.balance + amount))
+}
+
+/// Takes `amount` cents off what the customer owes; fails when they owe less.
+pub fn reduce_balance(customers: Customers, name: Str, amount: Int) -> Customers ! CustomerError
+  requires amount >= 0
+{
+  let customer = get(customers, name: name)?
+  if amount > customer.balance { fail CustomerError.OwesOnly(name, balance: customer.balance) }
+  update(customers, name: name, change: c => Customer(..c, balance: c.balance - amount))
+}
+
+/// The sum of all customers' balances.
+pub fn total_owed(customers: Customers) -> Int {
+  customers.list.map(c => c.balance).sum()
+}
+
+/// Whether the optional backup is the given account.
+fn same_as(backup: Str?, account: Str) -> Bool {
+  if let b = backup { b == account } else { false }
+}
+
+/// Checks with the provider (one `verify` call) that `account` exists and may be charged.
+fn check_account(account: Str) ! AccountError uses payments.Provider {
+  payments.Provider.verify(account) else e {
+    match e {
+      payments.VerifyError.Invalid => fail AccountError.Invalid(account),
+      payments.VerifyError.Unavailable => fail AccountError.Unavailable,
+    }
+  }
+}
+
+fn update(customers: Customers, name: Str, change: (Customer) -> Customer) -> Customers {
+  Customers(list: customers.list.map(c => if c.name == name { change(c) } else { c }))
+}

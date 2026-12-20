@@ -1,0 +1,375 @@
+module hire.commands
+
+use hire.payments
+use hire.catalog
+use hire.customers
+use hire.pricing
+use hire.billing
+use hire.rentals
+use hire.reports
+
+/// The whole state of the service: the current day and the shop.
+pub record Service { day: Int, shop: rentals.Shop }
+
+/// The state after a command, and its reply.
+type Outcome = { service: Service, reply: Str }
+
+/// A command line read and checked for form (SPEC.md section 5).
+enum Command {
+  SetDay(day: Int),
+  AddCategory(name: Str, rate: Int),
+  SetRate(name: Str, rate: Int),
+  AddItem(code: Str, category: Str),
+  RepairItem(code: Str),
+  FixItem(code: Str),
+  RetireItem(code: Str),
+  FoundItem(code: Str),
+  AddCustomer(name: Str, account: Str, backup: Str?),
+  ChangeAccount(name: Str, account: Str),
+  SetBackup(name: Str, account: Str),
+  RemoveBackup(name: Str),
+  ShowCustomer(name: Str),
+  Rent(customer: Str, category: Str, days: Int),
+  Extend(rental: Str, days: Int),
+  Return(rental: Str, damaged: Bool),
+  Swap(rental: Str),
+  Cancel(rental: Str),
+  ReportLost(rental: Str),
+  Pay(customer: Str),
+  Waive(customer: Str, amount: Int),
+  Quote(category: Str, days: Int),
+  Report(kind: ReportKind),
+}
+
+enum ReportKind { Items, Open, Categories, Customers, Revenue, Ledger }
+
+/// Why a command line has the wrong form.
+enum FormError {
+  Empty,
+  Unknown,
+  Usage(usage: Str),
+  BadNumber(word: Str),
+  BadName(word: Str),
+}
+
+/// The current day may not go back.
+enum DayError { Before(day: Int, current: Int) }
+
+/// A new service on day 1 with nothing in it.
+pub fn new_service() -> Service { Service(day: 1, shop: rentals.empty_shop()) }
+
+/// Runs one command line. Gives the new state and the reply. A command that
+/// fails gives back `service` unchanged and a reply starting with `error `.
+pub fn execute(service: Service, line: Str) -> { service: Service, reply: Str } uses payments.Provider {
+  let command = parse(line) else e { return failed(service, text: form_error_text(e)) }
+  with billing.Payments = billing.through_provider() {
+    run(service, command: command) else e { failed(service, text: error_text(e)) }
+  }
+}
+
+fn failed(service: Service, text: Str) -> Outcome {
+  { service: service, reply: "error ${text}" }
+}
+
+// ---- reading a command line ----
+
+/// Reads a command line: finds the command, checks the number of words,
+/// then the form of each argument from left to right.
+fn parse(line: Str) -> Command ! FormError {
+  match line.split(" ").filter(w => w != "") {
+    [] => fail FormError.Empty,
+    ["day", day] => Command.SetDay(as_number(day)?),
+    ["day", ..] => fail FormError.Usage("day DAY"),
+    ["category", "add", name, rate] => Command.AddCategory(as_name(name)?, rate: as_number(rate)?),
+    ["category", "add", ..] => fail FormError.Usage("category add NAME RATE"),
+    ["category", "rate", name, rate] => Command.SetRate(as_name(name)?, rate: as_number(rate)?),
+    ["category", "rate", ..] => fail FormError.Usage("category rate NAME RATE"),
+    ["item", "add", code, category] => Command.AddItem(as_name(code)?, category: as_name(category)?),
+    ["item", "add", ..] => fail FormError.Usage("item add CODE CATEGORY"),
+    ["item", "repair", code] => Command.RepairItem(as_name(code)?),
+    ["item", "repair", ..] => fail FormError.Usage("item repair CODE"),
+    ["item", "fixed", code] => Command.FixItem(as_name(code)?),
+    ["item", "fixed", ..] => fail FormError.Usage("item fixed CODE"),
+    ["item", "retire", code] => Command.RetireItem(as_name(code)?),
+    ["item", "retire", ..] => fail FormError.Usage("item retire CODE"),
+    ["item", "found", code] => Command.FoundItem(as_name(code)?),
+    ["item", "found", ..] => fail FormError.Usage("item found CODE"),
+    ["customer", "add", name, account] => Command.AddCustomer(as_name(name)?, account: as_name(account)?, backup: none),
+    ["customer", "add", name, account, backup] =>
+      Command.AddCustomer(as_name(name)?, account: as_name(account)?, backup: as_name(backup)?),
+    ["customer", "add", ..] => fail FormError.Usage("customer add NAME ACCOUNT [BACKUP]"),
+    ["customer", "account", name, account] => Command.ChangeAccount(as_name(name)?, account: as_name(account)?),
+    ["customer", "account", ..] => fail FormError.Usage("customer account NAME ACCOUNT"),
+    ["customer", "backup", name, account] => Command.SetBackup(as_name(name)?, account: as_name(account)?),
+    ["customer", "backup", ..] => fail FormError.Usage("customer backup NAME ACCOUNT"),
+    ["customer", "nobackup", name] => Command.RemoveBackup(as_name(name)?),
+    ["customer", "nobackup", ..] => fail FormError.Usage("customer nobackup NAME"),
+    ["customer", "show", name] => Command.ShowCustomer(as_name(name)?),
+    ["customer", "show", ..] => fail FormError.Usage("customer show NAME"),
+    ["rent", customer, category, days] =>
+      Command.Rent(as_name(customer)?, category: as_name(category)?, days: as_number(days)?),
+    ["rent", ..] => fail FormError.Usage("rent CUSTOMER CATEGORY DAYS"),
+    ["extend", rental, days] => Command.Extend(as_name(rental)?, days: as_number(days)?),
+    ["extend", ..] => fail FormError.Usage("extend RENTAL DAYS"),
+    ["return", rental] => Command.Return(as_name(rental)?, damaged: false),
+    ["return", rental, "damaged"] => Command.Return(as_name(rental)?, damaged: true),
+    ["return", ..] => fail FormError.Usage("return RENTAL [damaged]"),
+    ["swap", rental] => Command.Swap(as_name(rental)?),
+    ["swap", ..] => fail FormError.Usage("swap RENTAL"),
+    ["cancel", rental] => Command.Cancel(as_name(rental)?),
+    ["cancel", ..] => fail FormError.Usage("cancel RENTAL"),
+    ["lost", rental] => Command.ReportLost(as_name(rental)?),
+    ["lost", ..] => fail FormError.Usage("lost RENTAL"),
+    ["pay", customer] => Command.Pay(as_name(customer)?),
+    ["pay", ..] => fail FormError.Usage("pay CUSTOMER"),
+    ["waive", customer, amount] => Command.Waive(as_name(customer)?, amount: as_number(amount)?),
+    ["waive", ..] => fail FormError.Usage("waive CUSTOMER AMOUNT"),
+    ["quote", category, days] => Command.Quote(as_name(category)?, days: as_number(days)?),
+    ["quote", ..] => fail FormError.Usage("quote CATEGORY DAYS"),
+    ["report", "items", ..rest] => report_command(ReportKind.Items, extra: rest, usage: "report items")?,
+    ["report", "open", ..rest] => report_command(ReportKind.Open, extra: rest, usage: "report open")?,
+    ["report", "categories", ..rest] => report_command(ReportKind.Categories, extra: rest, usage: "report categories")?,
+    ["report", "customers", ..rest] => report_command(ReportKind.Customers, extra: rest, usage: "report customers")?,
+    ["report", "revenue", ..rest] => report_command(ReportKind.Revenue, extra: rest, usage: "report revenue")?,
+    ["report", "ledger", ..rest] => report_command(ReportKind.Ledger, extra: rest, usage: "report ledger")?,
+    _ => fail FormError.Unknown,
+  }
+}
+examples {
+  parse("  day   007 ")? == Command.SetDay(7)
+  parse("") fails FormError.Empty
+  parse("category") fails FormError.Unknown
+  parse("Day 1") fails FormError.Unknown
+  parse("return r1 broken") fails FormError.Usage("return RENTAL [damaged]")
+  parse("return R1 damaged") fails FormError.BadName("R1")
+  parse("rent Ann drill x") fails FormError.BadName("Ann")
+  parse("report open now") fails FormError.Usage("report open")
+}
+
+/// A report takes no arguments.
+fn report_command(kind: ReportKind, extra: List<Str>, usage: Str) -> Command ! FormError {
+  if !extra.is_empty() { fail FormError.Usage(usage) }
+  Command.Report(kind)
+}
+
+/// A number argument: 1 to 6 decimal digits with a value of at least 1.
+fn as_number(word: Str) -> Int ! FormError {
+  if !word.matches(re"^[0-9]{1,6}$") { fail FormError.BadNumber(word) }
+  let value = int.parse(word) else _ { fail FormError.BadNumber(word) }
+  if value < 1 { fail FormError.BadNumber(word) }
+  value
+}
+examples {
+  as_number("007")? == 7
+  as_number("000") fails FormError.BadNumber("000")
+  as_number("1234567") fails FormError.BadNumber("1234567")
+  as_number("-1") fails FormError.BadNumber("-1")
+}
+
+/// A name argument: 1 to 12 lowercase letters or digits, the first a letter.
+fn as_name(word: Str) -> Str ! FormError {
+  if !word.matches(re"^[a-z][a-z0-9]{0,11}$") { fail FormError.BadName(word) }
+  word
+}
+examples {
+  as_name("abcdefghijkl")? == "abcdefghijkl"
+  as_name("abcdefghijklm") fails FormError.BadName("abcdefghijklm")
+  as_name("1drill") fails FormError.BadName("1drill")
+}
+
+// ---- running a command ----
+
+/// Runs a well-formed command: the command's own checks, then its change
+/// and its reply. On failure nothing has changed.
+fn run(service: Service, command: Command) -> Outcome
+  ! DayError | catalog.CatalogError | customers.CustomerError | customers.AccountError
+  | billing.PaymentError | rentals.RentalError
+  uses payments.Provider, billing.Payments
+{
+  let shop = service.shop
+  let today = service.day
+  match command {
+    Command.SetDay(day) => set_day(service, day: day)?,
+    Command.AddCategory(name, rate) =>
+      with_catalog(service, changed: catalog.add_category(shop.catalog, name: name, rate: rate)?, reply: "category ${name} rate ${rate}"),
+    Command.SetRate(name, rate) =>
+      with_catalog(service, changed: catalog.set_rate(shop.catalog, name: name, rate: rate)?, reply: "category ${name} rate ${rate}"),
+    Command.AddItem(code, category) =>
+      with_catalog(service, changed: catalog.add_item(shop.catalog, code: code, category: category)?, reply: "item ${code} added to ${category}"),
+    Command.RepairItem(code) =>
+      with_catalog(service, changed: catalog.send_to_repair(shop.catalog, code: code)?, reply: "item ${code} in repair"),
+    Command.FixItem(code) =>
+      with_catalog(service, changed: catalog.mark_fixed(shop.catalog, code: code)?, reply: "item ${code} available"),
+    Command.RetireItem(code) =>
+      with_catalog(service, changed: catalog.retire(shop.catalog, code: code)?, reply: "item ${code} retired"),
+    Command.FoundItem(code) =>
+      with_catalog(service, changed: catalog.mark_found(shop.catalog, code: code)?, reply: "item ${code} found in repair"),
+    Command.AddCustomer(name, account, backup) =>
+      with_customers(service, changed: customers.add(shop.customers, name: name, account: account, backup: backup, today: today)?, reply: "customer ${name} added"),
+    Command.ChangeAccount(name, account) =>
+      with_customers(service, changed: customers.change_account(shop.customers, name: name, account: account)?, reply: "customer ${name} account ${account}"),
+    Command.SetBackup(name, account) =>
+      with_customers(service, changed: customers.set_backup(shop.customers, name: name, account: account)?, reply: "customer ${name} backup ${account}"),
+    Command.RemoveBackup(name) =>
+      with_customers(service, changed: customers.remove_backup(shop.customers, name: name)?, reply: "customer ${name} backup none"),
+    Command.ShowCustomer(name) => unchanged(service, reply: reports.customer(shop, name: name, today: today)?),
+    Command.Rent(customer, category, days) => rent(service, customer: customer, category: category, days: days)?,
+    Command.Extend(rental, days) => extend(service, rental: rental, days: days)?,
+    Command.Return(rental, damaged) => return_item(service, rental: rental, damaged: damaged)?,
+    Command.Swap(rental) => swap(service, rental: rental)?,
+    Command.Cancel(rental) => cancel(service, rental: rental)?,
+    Command.ReportLost(rental) => report_lost(service, rental: rental)?,
+    Command.Pay(customer) => pay(service, customer: customer)?,
+    Command.Waive(customer, amount) => waive(service, customer: customer, amount: amount)?,
+    Command.Quote(category, days) => quote(service, category: category, days: days)?,
+    Command.Report(kind) => unchanged(service, reply: report_text(shop, kind: kind, today: today)),
+  }
+}
+
+fn set_day(service: Service, day: Int) -> Outcome ! DayError {
+  if day < service.day { fail DayError.Before(day, current: service.day) }
+  { service: Service(..service, day: day), reply: "day ${day}" }
+}
+
+fn rent(service: Service, customer: Str, category: Str, days: Int) -> Outcome
+  ! rentals.RentalError | catalog.CatalogError | customers.CustomerError | billing.PaymentError uses billing.Payments
+{
+  let rented = rentals.rent(service.shop, customer: customer, category: category, days: days, today: service.day)?
+  let rental = rented.rental
+  let reply = "rented ${rentals.rental_id(rental)} ${rental.item} to ${customer} until day ${rental.due} for ${rental.paid}${from_backup_text(rented.from_backup, account: rental.rent_account)}"
+  with_shop(service, changed: rented.shop, reply: reply)
+}
+
+fn extend(service: Service, rental: Str, days: Int) -> Outcome
+  ! rentals.RentalError | customers.CustomerError | billing.PaymentError uses billing.Payments
+{
+  let extended = rentals.extend(service.shop, id: rental, days: days, today: service.day)?
+  let reply = "extended ${rental} until day ${extended.rental.due} for ${extended.price}${from_backup_text(extended.from_backup, account: extended.account)}"
+  with_shop(service, changed: extended.shop, reply: reply)
+}
+
+fn return_item(service: Service, rental: Str, damaged: Bool) -> Outcome ! rentals.RentalError {
+  let returned = rentals.return_item(service.shop, id: rental, damaged: damaged, today: service.day)?
+  let item_now = if damaged { "in repair" } else { "available" }
+  let first_line = "returned ${rental} item ${returned.rental.item} ${item_now}"
+  let late = returned.late else { return with_shop(service, changed: returned.shop, reply: first_line) }
+  with_shop(service, changed: returned.shop, reply: "${first_line}\nlate ${late.days} days fee ${late.fee} added to balance")
+}
+
+fn swap(service: Service, rental: Str) -> Outcome ! rentals.RentalError | catalog.CatalogError {
+  let swapped = rentals.swap(service.shop, id: rental)?
+  with_shop(service, changed: swapped.shop, reply: "swapped ${rental} ${swapped.old_item} for ${swapped.new_item}")
+}
+
+fn cancel(service: Service, rental: Str) -> Outcome ! rentals.RentalError | billing.PaymentError uses billing.Payments {
+  let cancelled = rentals.cancel(service.shop, id: rental, today: service.day)?
+  with_shop(service, changed: cancelled.shop, reply: "cancelled ${rental} refund ${cancelled.refunded}")
+}
+
+fn report_lost(service: Service, rental: Str) -> Outcome ! rentals.RentalError {
+  let lost = rentals.report_lost(service.shop, id: rental, today: service.day)?
+  let first_line = "lost ${rental} item ${lost.rental.item} fee ${lost.fee} added to balance"
+  let late = lost.late else { return with_shop(service, changed: lost.shop, reply: first_line) }
+  with_shop(service, changed: lost.shop, reply: "${first_line}\nlate ${late.days} days fee ${late.fee} added to balance")
+}
+
+fn pay(service: Service, customer: Str) -> Outcome ! customers.CustomerError | billing.PaymentError uses billing.Payments {
+  let shop = service.shop
+  let paid = billing.pay(shop.billing, all: shop.customers, name: customer)?
+  let changed = rentals.Shop(..shop, billing: paid.billing, customers: paid.customers)
+  let reply = "paid ${paid.paid} by ${customer}${from_backup_text(paid.from_backup, account: paid.account)}${still_owes_text(paid.owes)}"
+  with_shop(service, changed: changed, reply: reply)
+}
+
+fn waive(service: Service, customer: Str, amount: Int) -> Outcome ! customers.CustomerError {
+  let shop = service.shop
+  let waived = billing.waive(shop.billing, all: shop.customers, name: customer, amount: amount)?
+  let changed = rentals.Shop(..shop, billing: waived.billing, customers: waived.customers)
+  with_shop(service, changed: changed, reply: "waived ${amount} for ${customer} balance ${waived.balance}")
+}
+
+fn quote(service: Service, category: Str, days: Int) -> Outcome ! catalog.CatalogError {
+  let quoted = catalog.get_category(service.shop.catalog, name: category)?
+  unchanged(service, reply: "quote ${category} ${days} days ${pricing.rental_price(quoted.rate, days: days)}")
+}
+
+/// The end of a reply when a backup account paid: ` from backup <account>`.
+fn from_backup_text(from_backup: Bool, account: Str) -> Str {
+  if from_backup { " from backup ${account}" } else { "" }
+}
+
+/// The end of a payment's reply while the customer still owes: ` still owes <owes>`.
+fn still_owes_text(owes: Int) -> Str {
+  if owes > 0 { " still owes ${owes}" } else { "" }
+}
+
+fn with_shop(service: Service, changed: rentals.Shop, reply: Str) -> Outcome {
+  { service: Service(..service, shop: changed), reply: reply }
+}
+
+fn with_catalog(service: Service, changed: catalog.Catalog, reply: Str) -> Outcome {
+  with_shop(service, changed: rentals.Shop(..service.shop, catalog: changed), reply: reply)
+}
+
+fn with_customers(service: Service, changed: customers.Customers, reply: Str) -> Outcome {
+  with_shop(service, changed: rentals.Shop(..service.shop, customers: changed), reply: reply)
+}
+
+fn unchanged(service: Service, reply: Str) -> Outcome {
+  { service: service, reply: reply }
+}
+
+fn report_text(shop: rentals.Shop, kind: ReportKind, today: Int) -> Str {
+  match kind {
+    ReportKind.Items => reports.items(shop),
+    ReportKind.Open => reports.open_rentals(shop, today: today),
+    ReportKind.Categories => reports.categories(shop),
+    ReportKind.Customers => reports.customer_list(shop),
+    ReportKind.Revenue => reports.revenue(shop),
+    ReportKind.Ledger => reports.ledger(shop),
+  }
+}
+
+// ---- error messages ----
+
+fn form_error_text(error: FormError) -> Str {
+  match error {
+    FormError.Empty => "empty command",
+    FormError.Unknown => "unknown command",
+    FormError.Usage(usage) => "usage: ${usage}",
+    FormError.BadNumber(word) => "bad number ${word}",
+    FormError.BadName(word) => "bad name ${word}",
+  }
+}
+
+fn error_text(
+  error: DayError | catalog.CatalogError | customers.CustomerError | customers.AccountError
+    | billing.PaymentError | rentals.RentalError,
+) -> Str {
+  match error {
+    DayError.Before(day, current) => "day ${day} is before day ${current}",
+    catalog.CatalogError.CategoryExists(name) => "category ${name} exists",
+    catalog.CatalogError.UnknownCategory(name) => "unknown category ${name}",
+    catalog.CatalogError.ItemExists(code) => "item ${code} exists",
+    catalog.CatalogError.UnknownItem(code) => "unknown item ${code}",
+    catalog.CatalogError.WrongState(code, state) => "item ${code} is ${catalog.state_name(state)}",
+    catalog.CatalogError.NoneAvailable(category) => "no ${category} available",
+    customers.CustomerError.Exists(name) => "customer ${name} exists",
+    customers.CustomerError.Unknown(name) => "unknown customer ${name}",
+    customers.CustomerError.Owes(name, balance) => "customer ${name} owes ${balance}",
+    customers.CustomerError.OwesNothing(name) => "customer ${name} owes nothing",
+    customers.CustomerError.OwesOnly(name, balance) => "customer ${name} owes only ${balance}",
+    customers.CustomerError.BackupSame => "backup must differ from account",
+    customers.CustomerError.NoBackup(name) => "customer ${name} has no backup",
+    customers.AccountError.Invalid(account) => "account ${account} invalid",
+    customers.AccountError.Unavailable => "payment service unavailable",
+    billing.PaymentError.Declined => "payment declined",
+    billing.PaymentError.OverLimit(limit) => "payment over limit ${limit}",
+    billing.PaymentError.Unavailable => "payment service unavailable",
+    rentals.RentalError.Unknown(id) => "unknown rental ${id}",
+    rentals.RentalError.NotOpen(id, state) => "rental ${id} is ${rentals.state_name(state)}",
+    rentals.RentalError.Overdue(id) => "rental ${id} is overdue",
+    rentals.RentalError.TooManyOpen(customer, limit) => "customer ${customer} has ${limit} open rentals",
+    rentals.RentalError.StartedOn(id, day) => "rental ${id} started on day ${day}",
+  }
+}

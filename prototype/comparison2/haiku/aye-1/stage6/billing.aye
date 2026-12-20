@@ -1,0 +1,201 @@
+module hire.billing
+
+use hire.payments
+use hire.customers
+
+/// Why money was taken from a customer. `rental` is a rental id like `r1`.
+pub enum ChargePurpose { Rent(rental: Str), Extend(rental: Str), Fee(rental: Str), Pay }
+
+/// Why money was given back to a customer.
+pub enum RefundPurpose { Cancel(rental: Str) }
+
+/// One successful money movement through the provider, in cents.
+pub enum Movement {
+  Charge(customer: Str, account: Str, amount: Int, purpose: ChargePurpose),
+  Refund(customer: Str, account: Str, amount: Int, purpose: RefundPurpose),
+}
+
+/// The ledger of all money that moved, in order, and the total forgiven with `waive`.
+pub record Billing { ledger: List<Movement>, waived: Int }
+
+/// Money totals in cents: charges by purpose, refunds, and the waived total.
+pub record Revenue { rent: Int, extend: Int, fee: Int, pay: Int, refund: Int, waived: Int }
+
+/// Why a charge or a refund at the provider did not happen.
+pub enum PaymentError {
+  /// The account refused the charge.
+  Declined,
+  /// The provider could not be reached; nothing happened there.
+  Unavailable,
+  /// The amount is above the account's limit for one charge; the limit is `value` cents.
+  OverLimit(value: Int),
+}
+
+/// Moving money at the provider, as billing and the modules above it need it.
+/// Install it with `with billing.Payments = billing.through_provider() { .. }`.
+pub capability Payments {
+  fn charge(account: Str, cents: Int) ! PaymentError
+  fn refund(account: Str, cents: Int) ! PaymentError
+}
+
+/// `Payments` done by the outside provider, one provider call per operation.
+pub fn through_provider() -> Payments uses payments.Provider {
+  Payments(
+    charge: (account, cents) => payments.Provider.charge(account, cents: cents) else e { fail charge_failure(e) },
+    refund: (account, cents) => payments.Provider.refund(account, cents: cents) else e { fail refund_failure(e) },
+  )
+}
+
+/// Nothing charged, refunded or waived yet.
+pub fn empty() -> Billing { Billing(ledger: [], waived: 0) }
+
+/// Charges `amount` cents to the customer's main account, or to the backup
+/// account when the main one refuses (declines or is over its limit), and
+/// records it in the ledger under the account that paid. Gives that account,
+/// whether it was the backup, and the amount.
+pub fn charge(billing: Billing, customer: customers.Customer, amount: Int, purpose: ChargePurpose)
+  -> { billing: Billing, account: Str, from_backup: Bool, amount: Int }
+  ! PaymentError uses Payments
+  requires amount >= 1
+{
+  let account = paying_account(customer, amount: amount)?
+  charged_to(billing, customer: customer, account: account, amount: amount, purpose: purpose)
+}
+
+/// Gives `amount` cents back to `account` (one `refund` call) and records
+/// it in the ledger under the customer's name.
+pub fn refund(billing: Billing, customer: Str, account: Str, amount: Int, purpose: RefundPurpose) -> Billing
+  ! PaymentError uses Payments
+  requires amount >= 1
+{
+  Payments.refund(account, cents: amount)?
+  recorded(billing, movement: Movement.Refund(customer, account: account, amount: amount, purpose: purpose))
+}
+
+/// The customer pays their whole balance. When the provider's limit stops
+/// that charge, the customer pays the limit instead, charged directly to the
+/// account that answered it. Gives the amount paid and the balance left.
+pub fn pay(billing: Billing, all: customers.Customers, name: Str)
+  -> { billing: Billing, customers: customers.Customers, paid: Int, balance: Int, account: Str, from_backup: Bool }
+  ! customers.CustomerError | PaymentError uses Payments
+{
+  let customer = customers.get(all, name: name)?
+  if customer.balance == 0 { fail customers.CustomerError.OwesNothing(name) }
+  let payment = charge(billing, customer: customer, amount: customer.balance, purpose: ChargePurpose.Pay) else e {
+    match e {
+      PaymentError.OverLimit(limit) =>
+        charge_within_limit(billing, customer: customer, amount: limit, purpose: ChargePurpose.Pay)?,
+      _ => fail e,
+    }
+  }
+  let settled = customers.reduce_balance(all, name: name, amount: payment.amount)?
+  {
+    billing: payment.billing,
+    customers: settled,
+    paid: payment.amount,
+    balance: customer.balance - payment.amount,
+    account: payment.account,
+    from_backup: payment.from_backup,
+  }
+}
+
+/// Forgives `amount` cents of the customer's balance, with no provider call
+/// and no ledger entry. Fails when the customer owes less than `amount`.
+/// Gives the balance left.
+pub fn waive(billing: Billing, all: customers.Customers, name: Str, amount: Int)
+  -> { billing: Billing, customers: customers.Customers, balance: Int }
+  ! customers.CustomerError
+  requires amount >= 1
+{
+  let reduced = customers.reduce_balance(all, name: name, amount: amount)?
+  let balance = customers.get(reduced, name: name)?.balance
+  { billing: Billing(..billing, waived: billing.waived + amount), customers: reduced, balance: balance }
+}
+
+/// The money totals of the ledger by kind of movement, and the waived total.
+pub fn revenue(billing: Billing) -> Revenue {
+  let none_yet = Revenue(rent: 0, extend: 0, fee: 0, pay: 0, refund: 0, waived: billing.waived)
+  billing.ledger.fold(none_yet, step: (totals, movement) => counted(totals, movement: movement))
+}
+
+/// Money kept: rent + extend + fee + pay - refund.
+pub fn net(revenue: Revenue) -> Int {
+  revenue.rent + revenue.extend + revenue.fee + revenue.pay - revenue.refund
+}
+
+/// The purpose as written in the ledger report: `rent r1`, `extend r1`, `fee r1`, `pay`.
+pub fn charge_purpose_text(purpose: ChargePurpose) -> Str {
+  match purpose {
+    ChargePurpose.Rent(rental) => "rent ${rental}",
+    ChargePurpose.Extend(rental) => "extend ${rental}",
+    ChargePurpose.Fee(rental) => "fee ${rental}",
+    ChargePurpose.Pay => "pay",
+  }
+}
+
+/// The purpose of a refund as written in the ledger report.
+pub fn refund_purpose_text(purpose: RefundPurpose) -> Str {
+  match purpose {
+    RefundPurpose.Cancel(rental) => "cancel ${rental}",
+  }
+}
+
+/// Charges the main account; when it refuses (declines or is over its limit),
+/// charges the backup if there is one, and that result decides. Gives the
+/// account that paid. An unavailable provider fails at once, with no backup.
+fn paying_account(customer: customers.Customer, amount: Int) -> Str ! PaymentError uses Payments {
+  Payments.charge(customer.account, cents: amount) else e {
+    if e == PaymentError.Unavailable { fail e }
+    let backup = customer.backup else { fail e }
+    Payments.charge(backup, cents: amount)?
+    return backup
+  }
+  customer.account
+}
+
+/// Charges `amount` to the account that answered a limit: the backup when
+/// the customer has one, else the main account. Nothing else is tried.
+fn charge_within_limit(billing: Billing, customer: customers.Customer, amount: Int, purpose: ChargePurpose)
+  -> { billing: Billing, account: Str, from_backup: Bool, amount: Int }
+  ! PaymentError uses Payments
+{
+  let account = customer.backup else { customer.account }
+  Payments.charge(account, cents: amount)?
+  charged_to(billing, customer: customer, account: account, amount: amount, purpose: purpose)
+}
+
+/// Records a charge already made on `account` in the ledger.
+fn charged_to(billing: Billing, customer: customers.Customer, account: Str, amount: Int, purpose: ChargePurpose)
+  -> { billing: Billing, account: Str, from_backup: Bool, amount: Int }
+{
+  let movement = Movement.Charge(customer.name, account: account, amount: amount, purpose: purpose)
+  { billing: recorded(billing, movement: movement), account: account, from_backup: account != customer.account, amount: amount }
+}
+
+fn recorded(billing: Billing, movement: Movement) -> Billing {
+  Billing(..billing, ledger: billing.ledger.concat([movement]))
+}
+
+fn counted(totals: Revenue, movement: Movement) -> Revenue {
+  match movement {
+    Movement.Charge(_, _, amount, ChargePurpose.Rent(_)) => Revenue(..totals, rent: totals.rent + amount),
+    Movement.Charge(_, _, amount, ChargePurpose.Extend(_)) => Revenue(..totals, extend: totals.extend + amount),
+    Movement.Charge(_, _, amount, ChargePurpose.Fee(_)) => Revenue(..totals, fee: totals.fee + amount),
+    Movement.Charge(_, _, amount, ChargePurpose.Pay) => Revenue(..totals, pay: totals.pay + amount),
+    Movement.Refund(_, _, amount, _) => Revenue(..totals, refund: totals.refund + amount),
+  }
+}
+
+fn charge_failure(error: payments.ChargeError) -> PaymentError {
+  match error {
+    payments.ChargeError.Declined => PaymentError.Declined,
+    payments.ChargeError.Unavailable => PaymentError.Unavailable,
+    payments.ChargeError.Limit(value) => PaymentError.OverLimit(value),
+  }
+}
+
+fn refund_failure(error: payments.RefundError) -> PaymentError {
+  match error {
+    payments.RefundError.Unavailable => PaymentError.Unavailable,
+  }
+}

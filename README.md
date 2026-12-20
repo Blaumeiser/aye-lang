@@ -24,7 +24,7 @@ fn find_item(sku: Str) -> Item ! OrderError | DbError uses Db {
 
 ## Does it help?
 
-Unknown. Agents will probably write worse first drafts in any language they were not trained on. Aye bets that later changes to existing programs will be cheaper and safer. Nobody has tested this. A [first small trial](prototype/trial/README.md) shows that agents can write working Aye from the two-page guide, and a [first comparison](prototype/comparison/README.md) found no difference from TypeScript in safety over six changes to a 700-line program, because every run in both languages passed everything. With a smaller model, Aye cost about 11% more output. [Section 1.2](DESIGN.md#12-what-the-evidence-says) sets out the evidence for and against, and [section 13.2](DESIGN.md#132-main-risks) describes an early test.
+So far, no. Agents will probably write worse first drafts in any language they were not trained on, and Aye bets that later changes to existing programs will be cheaper and safer. A [first small trial](prototype/trial/README.md) shows that agents can write working Aye from the two-page guide. Two comparisons with TypeScript, [one file of 700 lines](prototype/comparison/README.md) and [eight modules of 1,400](prototype/comparison2/README.md), each with six changes, found no difference in safety: every run in both languages passed every hidden scenario. With a smaller model, Aye cost 11% and 23% more output. [Section 1.2](DESIGN.md#12-what-the-evidence-says) sets out the evidence for and against, and [section 13.2](DESIGN.md#132-main-risks) describes an early test.
 
 ## Where to start reading
 

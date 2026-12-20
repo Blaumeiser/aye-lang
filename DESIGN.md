@@ -1744,18 +1744,22 @@ On 20 December 2026, three fresh Claude agents each wrote five small programs an
 
 The guide had never shown `else _`, nor how to make a value of a distinct type, which caused the other three errors. Both are in it now, and the trial has not been repeated since. This shows that agents can work from the guide. It says nothing about risk 1, because there was no comparison with another language, the programs were small, and only one task changed existing code. Tasks, programs and grader are in `prototype/trial/`.
 
-### 13.4 A first comparison with TypeScript
+### 13.4 Comparisons with TypeScript
 
-On 20 December 2026, fresh agents each made the same six changes, one at a time, to the same back-office service, in Aye or in TypeScript: one run per language with Claude Opus 5.5, then three per language with Claude Haiku 5.5. The specification, change requests and test scenarios were written by an agent that was told nothing about Aye, and two other agents wrote the starting programs. Hidden scenarios tested the program after each change.
+On 20 December 2026, fresh agents each made the same six changes, one at a time, to the same service, in Aye or in TypeScript. The specifications, change requests and test scenarios were written by agents that were told nothing about Aye, and other agents wrote the starting programs. Hidden scenarios tested the program after each change.
 
 | | Aye | TypeScript |
 |---|---|---|
-| Hidden scenarios passed after each change | all, 56 to 121, in every run | all, 56 to 121, in every run |
-| Output tokens, Opus | 53,488 | 53,605 |
+| **One file of about 700 lines** | | |
+| Hidden scenarios failed, all runs | 0 | 0 |
+| Output tokens, Opus, 1 run | 53,488 | 53,605 |
 | Output tokens, Haiku, mean of 3 | 103,339 | 93,311 |
-| Program after the last change | 714 to 722 lines | 705 to 729 lines |
+| **Eight modules of about 1,400 lines, changes reaching 3 or more modules** | | |
+| Hidden scenarios failed, all runs | 0 | 0 |
+| Output tokens, Haiku, mean of 3 | 120,903 | 98,240 |
+| Tool calls, Haiku, mean of 3 | 67 | 112 |
 
-Agents that knew Aye only from Appendix A kept the program correct through every change, with both models. On safety the task did not separate the languages, because every run reached the ceiling, so risk 1 is still untested. On cost, Aye was the same for Opus and about 11% dearer for Haiku, where every Aye run wrote more than every TypeScript run: a weak signal with three runs each, and the direction the risk predicts. A useful test needs changes that break more, to a larger program in several files. Material, programs and results are in `prototype/comparison/`.
+Agents that knew Aye only from Appendix A kept both programs correct through every change. So did the TypeScript agents, so on safety neither test separated the languages, even where 33 deliberately tested places had to change across modules. On cost, Aye was the same for Opus and dearer for Haiku in both tests: every Aye run wrote more than every TypeScript run, by 11% and 23% on average, a split that chance gives about one time in 200. This is risk 1 so far: the unfamiliarity cost is real for smaller models, and these tasks did not pay it back. Tests that could still show a benefit need programs without good tests, or failures that scenarios cannot see. Material, programs and results are in `prototype/comparison/` and `prototype/comparison2/`.
 
 ### 13.5 What would change a decision
 
