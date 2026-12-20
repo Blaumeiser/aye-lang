@@ -1,0 +1,46 @@
+module shop.users
+
+use std.http
+use std.int
+
+pub record User { id: Int, email: Str, name: Str }
+
+record NewUser { email: Str, name: Str }
+
+fn add(new: NewUser) -> User ! DbError uses Db {
+  Db.tx(() => {
+    let user: User = Db.one(sql"insert into users (email, name) values (${new.email}, ${new.name}) returning *")?
+    let _ = Db.exec(sql"insert into audit (action, user_id) values ('created', ${user.id})")?
+    user
+  })?
+}
+
+fn get_user(id_text: Str) -> http.Response uses Db {
+  let id = int.parse(id_text) else _ { return http.text("bad id", status: 400) }
+  let found: User? = Db.first(sql"select * from users where id = ${id}") else e { return http.internal_error(e) }
+  let user = found else { return http.text("not found", status: 404) }
+  http.json(user)
+}
+
+fn post_user(req: http.Request) -> http.Response uses Db {
+  let new: NewUser = req.decode() else e { return http.json({ error: e.show() }, status: 400) }
+  let user = add(new) else e {
+    return match e {
+      DbError.Constraint(_, _) => http.text("email taken", status: 409),
+      _ => http.internal_error(e),
+    }
+  }
+  http.json(user, status: 201)
+}
+
+fn route(req: http.Request) -> http.Response uses Db {
+  match req.route() {
+    ["GET", "users", id] => get_user(id),
+    ["POST", "users"] => post_user(req),
+    _ => http.text("not found", status: 404),
+  }
+}
+
+pub fn main() ! NetError uses Db, Net {
+  http.serve(route, port: 8080)?
+}

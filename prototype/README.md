@@ -16,6 +16,8 @@ python3 leaks.py ../DESIGN.md 10000 1     # 10,000 random programs with seed 1
 | `leaks.py` | Searches for functions that escape a narrowed block without its restrictions (section 5.6). |
 | `selftest.py`, `reject.aye` | Wrong programs with the error code each must produce, and automatic damage to the samples. |
 | `prelude.aye` | Signatures for library functions that section 9.1 only names. |
+| `aye.py` | A stand-in for the `aye` command with `check`, `test`, `show` and `find`. |
+| `trial/` | Six tasks, hidden tests, and the results of a [first trial with agents](trial/README.md). |
 | `stubs.aye` | Declarations that fragments in DESIGN.md mention without showing them. |
 
 ## What the leak search does
@@ -27,6 +29,6 @@ A search can find leaks but cannot prove that there are none. It covers only the
 ## Not covered
 
 - **Runtime:** scheduling, cancellation, deadlocks, memory limits, replay, failure reports, SQL, HTTP and JSON. `par` runs its branches one after another, and `within` never times out.
-- **Rules:** least fixed points for functions that call each other (declared clauses are checked against the body), module visibility, packages, grants, permitted SQL statements and recursive types (`E0204`–`E0206`, `E0310`, `E0311`, `E0703`, `E09xx` except the test part of `E0904`).
-- **Automatic rewrites:** `N09` and `N13` are reported as problems. The others are not implemented.
+- **Rules:** access to private names, packages, grants, permitted SQL statements and recursive types (`E0204`, `E0205`, `E0310`, `E0311`, `E0703`, `E09xx` except the test part of `E0904`).
+- **Automatic rewrites:** `N09`, `N13` and `N14` are recognised. The others are not implemented.
 - **Operators:** `E0307` is reported for `/`. `%` is rejected by the lexer.

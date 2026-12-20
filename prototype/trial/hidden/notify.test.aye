@@ -1,0 +1,43 @@
+module app.notify
+
+fn flaky(log: Cell<List<Str>>, down_for: Int) -> Mailer uses State {
+  Mailer(send: (to, subject) => {
+    log.update(old => old.concat([to]))
+    if to == "bad" { fail MailError.Rejected(to) }
+    let tries = log.get().filter(x => x == to).len()
+    if to == "busy" && tries <= down_for { fail MailError.Unavailable }
+  })
+}
+
+test "each address gets one mail" {
+  let log: Cell<List<Str>> = cell.new([], max: 1mb)
+  with Mailer = flaky(log, down_for: 0) {
+    assert notify_all(["a", "b", "a"], subject: "hi").is_empty()
+  }
+  assert log.get() == ["a", "b"]
+}
+
+test "unavailable is tried again" {
+  let log: Cell<List<Str>> = cell.new([], max: 1mb)
+  with Mailer = flaky(log, down_for: 2) { assert notify_all(["busy", "b"], subject: "hi").is_empty() }
+  assert log.get() == ["busy", "busy", "busy", "b"]
+}
+
+test "three attempts at most, rejected only once" {
+  let log: Cell<List<Str>> = cell.new([], max: 1mb)
+  with Mailer = flaky(log, down_for: 9) {
+    let failures = notify_all(["bad", "busy", "b"], subject: "hi")
+    assert failures.map(f => f.address) == ["bad", "busy"]
+    assert failures.map(f => f.error) == [MailError.Rejected("bad"), MailError.Unavailable]
+  }
+  assert log.get() == ["bad", "busy", "busy", "busy", "b"]
+}
+
+test "the recording mailer" {
+  let sent: Cell<List<Str>> = cell.new([], max: 1mb)
+  with Mailer = recording(sent) {
+    let failures = notify_all(["a@x", "nope", "b@x"], subject: "hi")
+    assert failures.map(f => f.error) == [MailError.Rejected("nope")]
+  }
+  assert sent.get() == ["a@x", "b@x"]
+}

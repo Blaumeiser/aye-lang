@@ -1,0 +1,24 @@
+module shop.prices
+
+use std.int
+use std.result
+
+fn fetch_price(sku: Str) -> Int ! NetError | ParseError uses Net {
+  let res = Net.get("https://prices.example/${sku}", timeout: 1s)?
+  int.parse(res.body)?
+}
+
+/// Adds up the prices. SKUs without a usable price go into `missing`.
+pub fn total(skus: List<Str>) -> { sum: Int, missing: List<Str> } ! Timeout uses Net {
+  let prices = within 5s {
+    par for sku in skus limit 4 {
+      { sku: sku, price: result.of(() => fetch_price(sku)?).ok() }
+    }
+  }?
+  var sum = 0
+  var missing: List<Str> = []
+  for { sku, price } in prices {
+    if let found = price { sum += found } else { missing.push(sku) }
+  }
+  { sum: sum, missing: missing }
+}

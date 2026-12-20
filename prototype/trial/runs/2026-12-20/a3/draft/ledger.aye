@@ -1,0 +1,41 @@
+module bank.ledger
+
+pub type AccountId = distinct Int
+
+pub type Amount = Int where it >= 1
+
+pub record Order { from: AccountId, to: AccountId, amount: Amount }
+
+pub enum TransferError {
+  SameAccount,
+  UnknownAccount(id: AccountId),
+  Insufficient(missing: Int),
+}
+
+/// Moves the amount of one order and returns the new balances.
+pub fn transfer(balances: Map<AccountId, Int>, order: Order) -> Map<AccountId, Int> ! TransferError {
+  if order.from == order.to { fail TransferError.SameAccount }
+  let source = balances.get(order.from) else { fail TransferError.UnknownAccount(order.from) }
+  let target = balances.get(order.to) else { fail TransferError.UnknownAccount(order.to) }
+  if source < order.amount { fail TransferError.Insufficient(order.amount - source) }
+  balances
+    .with_entry(order.from, value: source - order.amount)
+    .with_entry(order.to, value: target + order.amount)
+}
+examples {
+  transfer({}, order: Order(from: AccountId(1), to: AccountId(1), amount: 5)) fails TransferError.SameAccount
+  transfer({}, order: Order(from: AccountId(1), to: AccountId(2), amount: 5)) fails TransferError.UnknownAccount(AccountId(1))
+}
+
+/// Applies the orders one after another. `failed` holds the positions of the skipped ones.
+pub fn run_all(balances: Map<AccountId, Int>, orders: List<Order>) -> { balances: Map<AccountId, Int>, failed: List<Int> } {
+  var current = balances
+  var failed: List<Int> = []
+  for { index, value } in orders.enumerate() {
+    current = transfer(current, order: value) else {
+      failed.push(index)
+      current
+    }
+  }
+  { balances: current, failed: failed }
+}

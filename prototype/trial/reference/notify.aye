@@ -1,0 +1,40 @@
+module app.notify
+
+use std.task
+
+pub enum MailError { Rejected(address: Str), Unavailable }
+
+pub record Failure { address: Str, error: MailError }
+
+pub capability Mailer {
+  fn send(to: Str, subject: Str) ! MailError
+}
+
+fn send_one(to: Str, subject: Str) ! MailError uses Mailer {
+  var left = 3
+  while left > 1 {
+    Mailer.send(to, subject: subject) else e {
+      if e != MailError.Unavailable { fail e }
+      left -= 1
+      task.sleep(100ms)
+      continue
+    }
+    return
+  }
+  Mailer.send(to, subject: subject)?
+}
+
+pub fn notify_all(addresses: List<Str>, subject: Str) -> List<Failure> uses Mailer {
+  var failures: List<Failure> = []
+  for address in addresses.unique() {
+    send_one(address, subject: subject) else e { failures.push(Failure(address: address, error: e)) }
+  }
+  failures
+}
+
+pub fn recording(sent: Cell<List<Str>>) -> Mailer uses State {
+  Mailer(send: (to, subject) => {
+    if !to.contains("@") { fail MailError.Rejected(to) }
+    sent.update(old => old.concat([to]))
+  })
+}

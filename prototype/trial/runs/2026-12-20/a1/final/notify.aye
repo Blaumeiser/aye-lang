@@ -1,0 +1,51 @@
+module app.notify
+
+use std.result
+use std.task
+
+pub enum MailError {
+  Rejected(address: Str),
+  Unavailable,
+}
+
+pub capability Mailer {
+  fn send(to: Str, subject: Str) ! MailError
+}
+
+pub record Failure { address: Str, error: MailError }
+
+/// Sends once. A rejection is a result and not a failure, so that it is not retried.
+fn attempt(address: Str, subject: Str) -> Result<Unit, MailError> ! MailError uses Mailer {
+  let outcome = result.of(() => Mailer.send(address, subject: subject)?)
+  match outcome {
+    Result.Err(MailError.Unavailable) => fail MailError.Unavailable,
+    _ => outcome,
+  }
+}
+
+/// Sends with up to three attempts.
+fn deliver(address: Str, subject: Str) ! MailError uses Mailer {
+  match task.retry(() => attempt(address, subject: subject)?, attempts: 3, backoff: 100ms)? {
+    Result.Ok(_) => {}
+    Result.Err(error) => fail error,
+  }
+}
+
+/// Sends one mail to each address and lists those that failed in the end, in order.
+pub fn notify_all(addresses: List<Str>, subject: Str) -> List<Failure> uses Mailer {
+  var failures: List<Failure> = []
+  for address in addresses {
+    deliver(address, subject: subject) else error {
+      failures.push(Failure(address: address, error: error))
+    }
+  }
+  failures
+}
+
+/// A mailer for tests, which adds each accepted address to `sent`.
+pub fn recording(sent: Cell<List<Str>>) -> Mailer uses State {
+  Mailer(send: (to, _) => {
+    if !to.contains("@") { fail MailError.Rejected(to) }
+    sent.update(old => old.concat([to]))
+  })
+}

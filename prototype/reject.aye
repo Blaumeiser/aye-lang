@@ -62,8 +62,16 @@ type Few = List<Int> where it.len() <= 3
 fn a(start: Few) -> Few { var xs = start
   xs.push(4)
   xs }
-// E0501
+// N14
 fn a(sku: Str) -> Item ! OrderError | DbError uses Db { find_item(sku) }
+// E0501
+fn a(sku: Str) -> Int ! OrderError | DbError uses Db { let i = find_item(sku)
+  i.stock }
+// E0501
+fn a(sku: Str) -> Item ! OrderError uses Db { find_item(sku) }
+// E0206
+pub fn a(sku: Str) -> Item ! OrderError | DbError uses Db { find_item(sku)? }
+record Item { sku: Str, price_cents: Int, stock: Int }
 // N13
 fn a(x: Int) -> Int ! ParseError { x }
 // E0502

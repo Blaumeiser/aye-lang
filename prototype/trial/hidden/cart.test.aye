@@ -1,0 +1,40 @@
+module shop.cart
+
+fn shop() -> Shop {
+  Shop(
+    items: {
+      "mug": Item(sku: "mug", price_cents: 500, stock: 5, max_per_line: 3),
+      "pen": Item(sku: "pen", price_cents: 100, stock: 50),
+    },
+    coupons: { "TEN": Coupon(code: "TEN", percent: 10, minimum_cents: 1000, last_day: 20) },
+  )
+}
+
+test "unchanged behaviour" {
+  let r = checkout(shop(), cart: Cart(lines: [Line(sku: "mug", qty: 2), Line(sku: "mug", qty: 3)]), today: 1)?
+  assert r.total_cents == 2500
+  assert r.stock_left == { "mug": 0 }
+  assert checkout(shop(), cart: Cart(lines: []), today: 1) fails CartError.EmptyCart
+  assert checkout(shop(), cart: Cart(lines: [Line(sku: "pen", qty: 51)]), today: 1) fails CartError.OutOfStock("pen", left: 50)
+  assert checkout(shop(), cart: Cart(lines: [Line(sku: "cup", qty: 1)]), today: 1) fails CartError.UnknownSku("cup")
+}
+
+test "line limit, before the stock check" {
+  assert checkout(shop(), cart: Cart(lines: [Line(sku: "mug", qty: 4)]), today: 1) fails CartError.TooMany("mug", max: 3)
+  assert checkout(shop(), cart: Cart(lines: [Line(sku: "mug", qty: 9)]), today: 1) fails CartError.TooMany("mug", max: 3)
+}
+
+test "coupon dates" {
+  let pens = [Line(sku: "pen", qty: 20)]
+  assert checkout(shop(), cart: Cart(lines: pens, coupon: "TEN"), today: 20)?.discount_cents == 200
+  assert checkout(shop(), cart: Cart(lines: pens, coupon: "TEN"), today: 21) fails CartError.CouponExpired("TEN")
+  let few = [Line(sku: "pen", qty: 1)]
+  assert checkout(shop(), cart: Cart(lines: few, coupon: "TEN"), today: 21) fails CartError.CouponExpired("TEN")
+  assert checkout(shop(), cart: Cart(lines: few, coupon: "TEN"), today: 20) fails CartError.BelowMinimum("TEN", minimum_cents: 1000)
+}
+
+test "texts" {
+  assert describe(CartError.TooMany("mug", max: 3)) == "at most 3 of mug"
+  assert describe(CartError.CouponExpired("TEN")) == "coupon TEN has expired"
+  assert describe(CartError.EmptyCart) == "the cart is empty"
+}

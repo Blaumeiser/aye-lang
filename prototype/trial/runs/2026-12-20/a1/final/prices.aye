@@ -1,0 +1,22 @@
+module shop.prices
+
+use std.int
+
+/// The price, or `none` if the request fails or the body is not an integer.
+fn price_of(sku: Str) -> Int? uses Net {
+  let res = Net.get("https://prices.example/${sku}", timeout: 1s) else _ { return none }
+  int.parse(res.body) else _ { none }
+}
+
+/// Adds up the prices and lists the SKUs without one, in the order of `skus`.
+pub fn total(skus: List<Str>) -> { sum: Int, missing: List<Str> } ! Timeout uses Net {
+  let prices = within 5s {
+    par for sku in skus limit 4 { price_of(sku) }
+  }?
+  var sum = 0
+  var missing: List<Str> = []
+  for { a, b } in skus.zip(prices) {
+    if let price = b { sum += price } else { missing.push(a) }
+  }
+  { sum: sum, missing: missing }
+}

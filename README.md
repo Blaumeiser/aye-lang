@@ -24,7 +24,7 @@ fn find_item(sku: Str) -> Item ! OrderError | DbError uses Db {
 
 ## Does it help?
 
-Unknown. Agents will probably write worse first drafts in any language they were not trained on. Aye bets that later changes to existing programs will be cheaper and safer. Nobody has tested this. [Section 1.2](DESIGN.md#12-what-the-evidence-says) sets out the evidence for and against, and [section 13.2](DESIGN.md#132-main-risks) describes an early test.
+Unknown. Agents will probably write worse first drafts in any language they were not trained on. Aye bets that later changes to existing programs will be cheaper and safer. Nobody has tested this. A [first small trial](prototype/trial/README.md) shows only that agents can write working Aye from the two-page guide. [Section 1.2](DESIGN.md#12-what-the-evidence-says) sets out the evidence for and against, and [section 13.2](DESIGN.md#132-main-risks) describes an early test.
 
 ## Where to start reading
 

@@ -1,0 +1,33 @@
+module shop.money
+
+test "valid amounts" {
+  assert parse_cents("12.50")? == 1250
+  assert parse_cents("3.5")? == 350
+  assert parse_cents("7")? == 700
+  assert parse_cents("  0.07 ")? == 7
+  assert parse_cents("-0.05")? == -5
+  assert parse_cents("-12.5")? == -1250
+  assert parse_cents("007")? == 700
+}
+
+test "nothing there" {
+  assert parse_cents("") fails MoneyError.Empty
+  assert parse_cents("   ") fails MoneyError.Empty
+}
+
+test "too precise" {
+  assert parse_cents("1.234") fails MoneyError.TooPrecise
+  assert parse_cents("-1.0000") fails MoneyError.TooPrecise
+}
+
+test "malformed" {
+  assert parse_cents(".5") fails MoneyError.Malformed
+  assert parse_cents("5.") fails MoneyError.Malformed
+  assert parse_cents("+5") fails MoneyError.Malformed
+  assert parse_cents("1.2.3") fails MoneyError.Malformed
+  assert parse_cents("abc") fails MoneyError.Malformed
+  assert parse_cents("- 5") fails MoneyError.Malformed
+  assert parse_cents("--5") fails MoneyError.Malformed
+  assert parse_cents("1.-5") fails MoneyError.Malformed
+  assert parse_cents("-") fails MoneyError.Malformed
+}

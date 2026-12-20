@@ -1,0 +1,22 @@
+module shop.money
+
+use std.int
+
+pub enum MoneyError { Empty, Malformed(text: Str), TooPrecise(text: Str) }
+
+pub fn parse_cents(text: Str) -> Int ! MoneyError {
+  let clean = text.trim()
+  if clean.is_empty() { fail MoneyError.Empty }
+  if !clean.matches(re"^-?[0-9]+(\.[0-9]+)?$") { fail MoneyError.Malformed(clean) }
+  let negative = clean.starts_with("-")
+  let parts = (if negative { clean.drop(1) } else { clean }).split(".")
+  let cents = parts.get(1) else { "" }
+  if cents.len() > 2 { fail MoneyError.TooPrecise(clean) }
+  let padded = "${cents}00".take(2)
+  let value = int.parse("${parts[0]}${padded}") else _ { fail MoneyError.Malformed(clean) }
+  if negative { -value } else { value }
+}
+examples {
+  parse_cents("12.50")? == 1250
+  parse_cents("1.234") fails MoneyError.TooPrecise
+}

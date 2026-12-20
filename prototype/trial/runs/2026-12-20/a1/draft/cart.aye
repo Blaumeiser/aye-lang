@@ -1,0 +1,102 @@
+module shop.cart
+
+pub type Qty = Int where it >= 1 && it <= 1000
+
+pub type Percent = Int where it >= 1 && it <= 100
+
+pub record Item { sku: Str, price_cents: Int, stock: Int, max_per_line: Int? = none }
+
+pub record Coupon { code: Str, percent: Percent, minimum_cents: Int, last_day: Int }
+
+pub record Line { sku: Str, qty: Qty }
+
+pub record Cart { lines: List<Line>, coupon: Str? = none }
+
+pub record Receipt { total_cents: Int, discount_cents: Int, stock_left: Map<Str, Int> }
+
+pub enum CartError {
+  EmptyCart,
+  UnknownSku(sku: Str),
+  TooMany(sku: Str, max: Int),
+  OutOfStock(sku: Str, left: Int),
+  UnknownCoupon(code: Str),
+  CouponExpired(code: Str),
+  BelowMinimum(code: Str, minimum_cents: Int),
+}
+
+pub record Shop { items: Map<Str, Item>, coupons: Map<Str, Coupon> }
+
+/// The discount, rounded down to whole cents.
+fn discount(total_cents: Int, percent: Percent) -> Int
+  requires total_cents >= 0
+  ensures result >= 0 && result <= total_cents
+{
+  (total_cents * percent).div_floor(100)
+}
+examples {
+  discount(999, percent: 10) == 99
+  discount(500, percent: 100) == 500
+  discount(-1, percent: 10) faults
+}
+
+fn line_cents(item: Item, qty: Qty) -> Int ! CartError {
+  if let max = item.max_per_line {
+    if qty > max { fail CartError.TooMany(item.sku, max: max) }
+  }
+  if qty > item.stock { fail CartError.OutOfStock(item.sku, left: item.stock) }
+  item.price_cents * qty
+}
+examples {
+  line_cents(Item(sku: "mug", price_cents: 500, stock: 3), qty: 2)? == 1000
+  line_cents(Item(sku: "mug", price_cents: 500, stock: 1), qty: 2) fails CartError.OutOfStock("mug", left: 1)
+  line_cents(Item(sku: "mug", price_cents: 500, stock: 3, max_per_line: 3), qty: 3)? == 1500
+  line_cents(Item(sku: "mug", price_cents: 500, stock: 1, max_per_line: 3), qty: 4) fails CartError.TooMany("mug", max: 3)
+}
+
+fn coupon_discount(coupon: Coupon, total_cents: Int, today: Int) -> Int ! CartError {
+  if today > coupon.last_day { fail CartError.CouponExpired(coupon.code) }
+  if total_cents < coupon.minimum_cents {
+    fail CartError.BelowMinimum(coupon.code, minimum_cents: coupon.minimum_cents)
+  }
+  discount(total_cents, percent: coupon.percent)
+}
+examples {
+  coupon_discount(Coupon(code: "TEN", percent: 10, minimum_cents: 1000, last_day: 20), total_cents: 2000, today: 20)? == 200
+  coupon_discount(Coupon(code: "TEN", percent: 10, minimum_cents: 1000, last_day: 20), total_cents: 999, today: 20) fails CartError.BelowMinimum
+  coupon_discount(Coupon(code: "TEN", percent: 10, minimum_cents: 1000, last_day: 20), total_cents: 999, today: 21) fails CartError.CouponExpired("TEN")
+}
+
+pub fn checkout(shop: Shop, cart: Cart, today: Int) -> Receipt ! CartError {
+  if cart.lines.is_empty() { fail CartError.EmptyCart }
+  var total = 0
+  var left: Map<Str, Int> = {}
+  for line in cart.lines {
+    let item = shop.items.get(line.sku) else { fail CartError.UnknownSku(line.sku) }
+    let stock = left.get(line.sku) else { item.stock }
+    total += line_cents(Item(..item, stock: stock), qty: line.qty)?
+    left.insert(line.sku, value: stock - line.qty)
+  }
+  let off = if let code = cart.coupon {
+    let coupon = shop.coupons.get(code) else { fail CartError.UnknownCoupon(code) }
+    coupon_discount(coupon, total_cents: total, today: today)?
+  } else { 0 }
+  Receipt(total_cents: total - off, discount_cents: off, stock_left: left)
+}
+
+pub fn describe(error: CartError) -> Str {
+  match error {
+    CartError.EmptyCart => "the cart is empty",
+    CartError.UnknownSku(sku) => "there is no ${sku}",
+    CartError.OutOfStock(sku, left) => "only ${left} of ${sku} left",
+    CartError.TooMany(sku, max) => "at most ${max} of ${sku}",
+    CartError.UnknownCoupon(code) => "there is no coupon ${code}",
+    CartError.CouponExpired(code) => "coupon ${code} has expired",
+    CartError.BelowMinimum(code, minimum_cents) => "coupon ${code} needs ${minimum_cents} cents",
+  }
+}
+examples {
+  describe(CartError.EmptyCart) == "the cart is empty"
+  describe(CartError.OutOfStock("mug", left: 2)) == "only 2 of mug left"
+  describe(CartError.TooMany("mug", max: 3)) == "at most 3 of mug"
+  describe(CartError.CouponExpired("TEN")) == "coupon TEN has expired"
+}

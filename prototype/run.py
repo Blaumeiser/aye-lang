@@ -9,7 +9,7 @@ HERE = pathlib.Path(__file__).parent
 # Names that the two loose statement fragments take from their surroundings.
 FRAGMENT_ENV = """
 fn outcomes(sku: Str, to: Currency)
-fn forms(prices: List<Int>, users: List<User>, by_id: Map<Int, User>, skus: List<Str>)
+fn forms(text: Str, prices: List<Int>, users: List<User>, by_id: Map<Int, User>, skus: List<Str>)
 """
 
 
@@ -63,6 +63,8 @@ class Design:
         if kind == "items":
             declare_over(w, nodes, c)
             c.check_items([n for n in nodes if n.rule == "item"])
+            if "pub fn" in src and not src.lstrip().startswith("module"): c.check_public([n for n in nodes if n.rule == "item"])
+            elif src.lstrip().startswith("module"): c.check_public(nodes)
         else:
             params = []
             if env:

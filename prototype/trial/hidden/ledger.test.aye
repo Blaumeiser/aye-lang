@@ -1,0 +1,52 @@
+module bank.ledger
+
+fn start() -> Map<AccountId, Int> {
+  var m: Map<AccountId, Int> = {}
+  m.insert(AccountId.from(1), value: 100)
+  m.insert(AccountId.from(2), value: 0)
+  m
+}
+
+fn balance(m: Map<AccountId, Int>, id: Int) -> Int { m.get(AccountId.from(id)) else { -1 } }
+
+fn order(a: Int, b: Int, amount: Amount) -> Order {
+  Order(from: AccountId.from(a), to: AccountId.from(b), amount: amount)
+}
+
+test "a transfer moves money" {
+  let after = transfer(start(), order: order(1, b: 2, amount: 100))?
+  assert balance(after, id: 1) == 0
+  assert balance(after, id: 2) == 100
+  assert after.len() == 2
+}
+
+test "errors in the right order" {
+  assert transfer(start(), order: order(9, b: 9, amount: 1)) fails TransferError.SameAccount
+  let nine = transfer(start(), order: order(9, b: 8, amount: 1)) else e { return check(e, id: 9) }
+  assert false
+}
+
+test "the receiver is unknown" {
+  let eight = transfer(start(), order: order(1, b: 8, amount: 500)) else e { return check(e, id: 8) }
+  assert false
+}
+
+fn check(e: TransferError, id: Int) {
+  match e {
+    TransferError.UnknownAccount(found) => { assert found.value() == id }
+    _ => { assert false }
+  }
+}
+
+test "too little money" {
+  assert transfer(start(), order: order(1, b: 2, amount: 101)) fails TransferError.Insufficient(1)
+  assert transfer(start(), order: order(2, b: 1, amount: 5)) fails TransferError.Insufficient(5)
+}
+
+test "run_all skips what fails" {
+  let r = run_all(start(), orders: [order(2, b: 1, amount: 1), order(1, b: 2, amount: 60), order(1, b: 2, amount: 60), order(2, b: 1, amount: 10)])
+  assert r.failed == [0, 2]
+  assert balance(r.balances, id: 1) == 50
+  assert balance(r.balances, id: 2) == 50
+  assert run_all(start(), orders: []).failed.is_empty()
+}

@@ -91,6 +91,14 @@ class Sig:
         self.pub, self.kind, self.node, self.line = pub, kind, node, line
 
 
+def describe(s):
+    """The signature as text."""
+    tps = ", ".join(p + (": " + " + ".join(c) if c else "") for p, (_, c) in s.tparams.items())
+    ps = ", ".join(n if n == "self" else f"{n}: {show(t)}" + (" = .." if d else "") for n, t, d in s.params)
+    return (f"{s.name}{f'<{tps}>' if tps else ''}({ps})" + ("" if prune(s.ret) == UNIT else f" -> {show(s.ret)}")
+            + (f" ! {show(('errs', s.errs))}" if s.errs else "") + (f" uses {', '.join(sorted(s.uses))}" if s.uses else ""))
+
+
 class Scope:
     def __init__(self, up=None, barrier=None): self.up, self.names, self.barrier = up, {}, barrier
 
@@ -100,6 +108,7 @@ class Frame:
     def __init__(self, kind, ret, fixed, ev=None):
         self.kind, self.ret, self.fixed, self.ev = kind, ret, fixed, ev
         self.uses, self.errs, self.branch, self.loop, self.left = [set()], set(), 0, 0, False
+        self.tail = fixed        # errors a last call may have without `?` (N14); None means any
 
 
 class World:
@@ -116,7 +125,7 @@ class World:
 class Checker:
     def __init__(self, world, module=None):
         self.w, self.module, self.diags, self.frames, self.scope = world, module, [], [], Scope()
-        self.modes = {}          # id(lambda or name node) -> "open" or "capped", for the interpreter
+        self.modes = {}          # id(lambda or name node) -> "open" or "capped"; id(handler) -> "error" or "optional"
         self.fills = {}          # id(args node) -> parameter name of each argument, for the interpreter
         self.cons = {}
         self.decimals = {}       # id(token) -> True for a literal that is a Decimal
@@ -530,6 +539,39 @@ class Checker:
 
     # ---- checking whole items -----------------------------------------------------------------
 
+    def maintain(self, nodes):
+        """Section 5.4: `!` and `uses` of private functions are the least fixed point over their bodies (N13)."""
+        fns = [n.kids[-1] for n in nodes if n.rule == "item" and n.kids[-1].rule == "fn_decl" and not n.kids[-1].has("pub")]
+        fns = [(d, self.find_sig(d)) for d in fns]
+        self.declared = {id(s): (s.errs, s.uses) for _, s in fns}
+        for _, s in fns: s.errs, s.uses = frozenset(), frozenset()
+        keep, changed = self.diags, True
+        while changed:
+            changed = False
+            for d, s in fns:
+                self.diags = []
+                f = self.check_fn(d)
+                uses = f.uses[0] - {"Timing"} if f.uses[0] - IMPLIES_TIMING else f.uses[0]
+                new = (s.errs | f.errs, frozenset((s.uses | uses) - ({"Timing"} if (s.uses | uses) - IMPLIES_TIMING else set())))
+                if new != (s.errs, s.uses): (s.errs, s.uses), changed = new, True
+        self.diags = keep
+        for d, s in fns:
+            if (s.errs, s.uses) != self.declared[id(s)]:
+                e = show(("errs", s.errs)) if s.errs else ""
+                self.err("N13", d, f"signature of {s.name} becomes: " + (f"! {e} " if e else "") + (f"uses {', '.join(sorted(s.uses))}" if s.uses else "") or "no clauses")
+
+    def check_public(self, nodes):
+        """E0206: what a `pub` declaration mentions must be `pub` too."""
+        private = {k for k, i in self.w.types.items() if not i["pub"] and any(i.get("node") in n.kids for n in nodes)}
+        for n in nodes:
+            d = n.kids[-1]
+            if d.rule in ("test_decl", "const_decl") or not (n.has("pub") or d.has("pub")): continue
+            todo = [d.node("signature")] if d.rule == "fn_decl" else d.nodes()
+            while todo:
+                x = todo.pop()
+                if x.rule == "type_path" and x.text() in private: self.err("E0206", x, f"{x.text()} is private but appears in a pub declaration")
+                if x.rule != "expr": todo += x.nodes()
+
     def check_items(self, nodes):
         for it in nodes:
             d = it.kids[-1] if it.rule == "item" else it
@@ -571,7 +613,8 @@ class Checker:
             self.want(self.val(c.node("expr"), BOOL), BOOL, c, "contract")
             if f.uses[-1]: self.err("E0702", c, "a contract cannot use capabilities")
             self.pop(); self.frames.pop()
-        f = self.enter_frame("fn", s.ret, s.errs)
+        f = body = self.enter_frame("fn", s.ret, s.errs)
+        f.tail = getattr(self, "declared", {}).get(id(s), (s.errs,))[0]
         t = self.block(d.node("block"), s.ret)
         self.want(t, s.ret, d, f"result of {s.name}")
         self.frames.pop()
@@ -585,6 +628,7 @@ class Checker:
             self.outcome(e, example=True)
             if f.uses[-1]: self.err("E0702", e, "an example cannot use capabilities")
             self.frames.pop()
+        return body
 
     def check_test(self, d):
         self.cons = {}; self.scope = Scope()
@@ -621,7 +665,7 @@ class Checker:
     def stmt(self, st, last, exp):
         s = st.kids[0]
         if getattr(s, "rule", None) == "expr":
-            t = self.val(s, exp if last else None)
+            t = self.tail(s, exp) if last else self.val(s, None)
             if not last and not self.fits(t, UNIT): self.err("E0305", s, f"a {show(t)} is ignored")
             return t
         if not hasattr(s, "rule"):
@@ -709,6 +753,16 @@ class Checker:
 
     # ---- expressions --------------------------------------------------------------------------
 
+    def tail(self, n, exp):
+        """The last expression of a block. A missing `?` is filled in if the signature allows its errors (N14)."""
+        t, e = self.raw(n, exp)
+        f = self.frames[-1]
+        if e and f.kind in ("fn", "lam") and (f.tail is None or any(isinstance(x, EV) for x in f.tail) or flat(e) <= flat(f.tail)):
+            self.err("N14", n, "`?` is added to this last call")
+            self.leave(e, n)
+        elif e: self.err("E0501", n, f"may fail with {show(('errs', e))}; use ? or else")
+        return t
+
     def val(self, n, exp, let=False):
         """Type of an expression that must not be fallible."""
         t, e = self.raw(n, exp, let)
@@ -772,7 +826,8 @@ class Checker:
             lit = self.is_number(right)
             b = self.val(right, self.base(a) if lit and self.same_type_op(op, a) else None)
         x, y = self.base(a), self.base(b)
-        bad = lambda: (self.err("E0302", n, f"{show(a)} {op} {show(b)} is not defined"), TV())[1]
+        opt = any(not isinstance(t, TV) and t[0] == "opt" for t in (x, y))
+        bad = lambda: (self.err("E0302", n, f"{show(a)} {op} {show(b)} is not defined" + ("; unwrap the optional first, with `else { .. }` or `if let`" if opt else "")), TV())[1]
         if op in ("==", "!=", "<", "<=", ">", ">="):
             if not (self.trial(a, b) or self.trial(x, y)): return (bad(), BOOL)[1]
             need = "Eq" if op in ("==", "!=") else "Ord"
@@ -795,6 +850,7 @@ class Checker:
         name = h.toks("LNAME")[0].t if h.toks("LNAME") else None
         pt = prune(t)
         self.push()
+        self.modes[id(h)] = "error" if e else "optional"
         if e:
             if name is None: self.err("E0501", h, "name the error, or write else _ to discard it")
             else: self.bind(name, ("errs", frozenset(e)), h)
@@ -826,7 +882,7 @@ class Checker:
             if t is not None: self.want(want, t, n, f"parameter {name}")
             self.bind(name, t or want, n)
         body = n.node("block") or n.node("expr")
-        got = self.block(body, exp[2], scope=False) if body.rule == "block" else self.val(body, exp[2])
+        got = self.block(body, exp[2], scope=False) if body.rule == "block" else self.tail(body, exp[2])
         self.want(got, exp[2], n, "result of the closure")
         self.pop(); self.frames.pop()
         if capped:
@@ -850,7 +906,10 @@ class Checker:
                     if f"{k.t}.{m}" in self.w.types: ref = ("type", f"{k.t}.{m}")
                     elif m in self.w.mods.get(k.t, {}): ref = ("sig", self.w.mods[k.t][m], None)
                 elif k.t in self.w.fns: ref = ("sig", self.w.fns[k.t], None)
-                if ref is None: self.err("E0201", n, f"unknown name {k.t}"); return TV(), None
+                if ref is None:
+                    if i: self.err("E0201", n, f"no {suf[0].kids[1].text()} in module {k.t}" + self.closest(suf[0].kids[1].text(), self.w.mods.get(k.t, {})))
+                    else: self.err("E0201", n, f"unknown name {k.t}")
+                    return TV(), None
             elif k.k == "UNAME":
                 if k.t not in self.w.types and k.t not in self.w.caps and k.t not in BUILTIN:
                     self.err("E0201", n, f"unknown name {k.t}"); return TV(), None
@@ -939,8 +998,15 @@ class Checker:
             bound = self.lookup(p.t)[0] if hasattr(p, "t") and p.k == "LNAME" else None
             if not bound or not bound["var"]: self.err("E0401", node, f".{name} needs a var")
             elif self.is_refined(pt): self.err("E0405", node, f".{name} changes part of a refined {show(pt)}")
-        if not s: self.err("E0202", node, f"{show(t)} has no function {name}"); return ("val", TV(), None)
+        if not s:
+            own = {m: x for (h, m), x in self.w.methods.items() if h == self.head(b)}
+            self.err("E0202", node, f"{show(t)} has no function {name}" + self.closest(name, own)); return ("val", TV(), None)
         return ("sig", s, b)
+
+    def closest(self, name, table):
+        import difflib
+        hits = difflib.get_close_matches(name, table, 2, 0.5)
+        return "; closest: " + "; ".join(describe(table[h]) for h in hits) if hits else ""
 
     # ---- calls --------------------------------------------------------------------------------
 
@@ -960,7 +1026,8 @@ class Checker:
             return ("val", t, frozenset(["RefineError"]) if info["where"] else None)
         if ref[0] == "val":
             t = prune(ref[1])
-            if isinstance(t, TV) or t[0] != "fn": self.err("E0302", node, f"{show(t)} cannot be called"); return ("val", TV(), None)
+            if isinstance(t, TV): return ("val", TV(), None)          # a follow-on error
+            if t[0] != "fn": self.err("E0302", node, f"{show(t)} cannot be called"); return ("val", TV(), None)
             if t[4] is not None: self.use(self.effects(t[4]))
             s = Sig("function value", {}, [(f"#{i}", p, False) for i, p in enumerate(t[1])], t[2], t[3], frozenset())
             return self.apply(s, None, al, args, exp, node)
@@ -976,7 +1043,8 @@ class Checker:
             return self.apply(Sig(name, {}, params, con(name), frozenset(), frozenset(), kind="ctor"), None, al, args, exp, node)
         info = self.w.types.get(name)
         if not info or info["kind"] == "type" or (info["kind"] == "enum" and ref[0] != "variant"):
-            self.err("E0302", node, f"{name} cannot be called"); return ("val", TV(), None)
+            hint = f"; a value is built with {name}.from(..)" if info and info["kind"] == "type" else f"; write {name}.Variant(..)" if info else ""
+            self.err("E0302", node, f"{name} cannot be called{hint}"); return ("val", TV(), None)
         fields = info["variants"][ref[2]] if ref[0] == "variant" else info["fields"]
         tps = {p: ("error" if name == "Result" and p == "E" else "type", []) for p in info["params"]}
         kind = "variant" if ref[0] == "variant" else "ctor"
@@ -1006,11 +1074,11 @@ class Checker:
                     self.err("N09", a, f"the canonical form labels this argument `{name}:`")
             order.append(name)
             if name in filled or not any(n == name for n, _, _ in params):
-                self.err("E0308", a, f"{s.name} takes no further argument {name or i + 1}"); continue
+                self.err("E0308", a, f"{s.name} takes no further argument {name or i + 1}: {describe(s)}"); continue
             filled[name] = e
         self.fills[id(args)] = order
         for n, _, d in params:
-            if n not in filled and not d and not spread: self.err("E0301", node, f"{s.name} needs {n}")
+            if n not in filled and not d and not spread: self.err("E0301", node, f"{s.name} needs {n}: {describe(s)}")
         types = {n: t for n, t, _ in params}
         seq = [(n, e) for n, e in filled.items() if not self.is_lambda(e)]
         for n, e in seq: self.want(self.val(e, types[n]), types[n], e, f"argument {n}")

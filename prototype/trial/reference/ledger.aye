@@ -1,0 +1,30 @@
+module bank.ledger
+
+pub type AccountId = distinct Int
+
+pub type Amount = Int where it >= 1
+
+pub record Order { from: AccountId, to: AccountId, amount: Amount }
+
+pub enum TransferError { SameAccount, UnknownAccount(id: AccountId), Insufficient(missing: Int) }
+
+pub fn transfer(balances: Map<AccountId, Int>, order: Order) -> Map<AccountId, Int> ! TransferError {
+  if order.from == order.to { fail TransferError.SameAccount }
+  let source = balances.get(order.from) else { fail TransferError.UnknownAccount(order.from) }
+  let target = balances.get(order.to) else { fail TransferError.UnknownAccount(order.to) }
+  if source < order.amount { fail TransferError.Insufficient(order.amount - source) }
+  balances.with_entry(order.from, value: source - order.amount).with_entry(order.to, value: target + order.amount)
+}
+
+pub fn run_all(balances: Map<AccountId, Int>, orders: List<Order>) -> { balances: Map<AccountId, Int>, failed: List<Int> } {
+  var current = balances
+  var failed: List<Int> = []
+  for { index, value } in orders.enumerate() {
+    let outcome = transfer(current, order: value) else _ {
+      failed.push(index)
+      continue
+    }
+    current = outcome
+  }
+  { balances: current, failed: failed }
+}

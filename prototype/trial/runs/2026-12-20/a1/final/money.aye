@@ -1,0 +1,35 @@
+module shop.money
+
+use std.int
+
+pub enum MoneyError {
+  Empty,
+  TooPrecise(text: Str),
+  Malformed(text: Str),
+}
+
+/// Turns an amount such as "12.50" into cents.
+pub fn parse_cents(text: Str) -> Int ! MoneyError {
+  let amount = text.trim()
+  if amount.is_empty() { fail MoneyError.Empty }
+  if !amount.matches(re"^-?[0-9]+(\.[0-9]+)?$") { fail MoneyError.Malformed(text) }
+  let parts = amount.split(".")
+  let whole = parts.get(0) else { "" }
+  let fraction = parts.get(1) else { "" }
+  if fraction.len() > 2 { fail MoneyError.TooPrecise(text) }
+  let cents = "${fraction}00".take(2)
+  // Parsing all digits at once keeps the sign, also for "-0.05".
+  int.parse("${whole}${cents}") else _ { fail MoneyError.Malformed(text) }
+}
+examples {
+  parse_cents("12.50")? == 1250
+  parse_cents("3.5")? == 350
+  parse_cents("7")? == 700
+  parse_cents("  -0.05 ")? == -5
+  parse_cents("   ") fails MoneyError.Empty
+  parse_cents("1.234") fails MoneyError.TooPrecise("1.234")
+  parse_cents(".5") fails MoneyError.Malformed(".5")
+  parse_cents("5.") fails MoneyError.Malformed("5.")
+  parse_cents("+5") fails MoneyError.Malformed("+5")
+  parse_cents("1.2.3") fails MoneyError.Malformed("1.2.3")
+}

@@ -73,6 +73,59 @@ class Env:
             e = e.up
 
 
+def shown(v):
+    """The `show` function of section 4.6."""
+    if isinstance(v, bool): return str(v).lower()
+    if isinstance(v, str): return '"' + v + '"'
+    if isinstance(v, tuple): return "[" + ", ".join(map(shown, v)) + "]"
+    if isinstance(v, dict): return "{" + ", ".join(f"{shown(k)}: {shown(x)}" for k, x in v.items()) + "}"
+    if isinstance(v, Rec): return (v.name or "") + (f"({', '.join(f'{k}: {shown(x)}' for k, x in v.f.items())})" if v.f else "")
+    return str(v)
+
+
+def divide(a, b, how):
+    if b == 0: raise Fault("division by zero")
+    q = a // b
+    if how == "floor": return q
+    if how == "mod": return a - q * b
+    t = abs(a) // abs(b) * (1 if (a < 0) == (b < 0) else -1)
+    return t if how == "trunc" else a - t * b
+
+
+def index_of(v, x): return next((i for i, e in enumerate(v) if e == x), NONE)
+
+
+def recent(m, k, v, most):
+    m = {a: b for a, b in m.items() if a != k}; m[k] = v
+    return dict(list(m.items())[-most:])
+
+
+RND = lambda how: lambda v: int(v.to_integral_value(how))
+LIBRARY = {
+    ("str", "byte_len"): lambda v: len(v.encode()), ("str", "chars"): tuple, ("str", "lines"): lambda v: tuple(v.splitlines()),
+    ("str", "take"): lambda v, n: v[:max(n, 0)], ("str", "drop"): lambda v, n: v[max(n, 0):], ("str", "split"): lambda v, b: tuple(v.split(b)),
+    ("str", "trim"): str.strip, ("str", "to_upper"): str.upper, ("str", "to_lower"): str.lower, ("str", "contains"): lambda v, p: p in v,
+    ("str", "starts_with"): str.startswith, ("str", "ends_with"): str.endswith, ("str", "replace"): str.replace,
+    ("str", "matches"): lambda v, p: re.search(p, v) is not None, ("str", "find_all"): lambda v, p: tuple(m.group() for m in re.finditer(p, v)),
+    ("list", "get"): lambda v, i: v[i] if 0 <= i < len(v) else NONE, ("list", "first"): lambda v: v[0] if v else NONE,
+    ("list", "last"): lambda v: v[-1] if v else NONE, ("list", "take"): lambda v, n: v[:max(n, 0)], ("list", "drop"): lambda v, n: v[max(n, 0):],
+    ("list", "slice"): lambda v, a, b: v[max(a, 0):max(b, 0)], ("list", "contains"): lambda v, x: x in v, ("list", "index_of"): index_of,
+    ("list", "sum"): sum, ("list", "sort"): lambda v: tuple(sorted(v)), ("list", "reverse"): lambda v: v[::-1],
+    ("list", "unique"): lambda v: tuple(dict.fromkeys(v)), ("list", "chunk"): lambda v, n: tuple(v[i:i + n] for i in range(0, len(v), n)),
+    ("list", "zip"): lambda v, o: tuple(Rec(None, {"a": a, "b": b}) for a, b in zip(v, o)), ("list", "join"): lambda v, b: b.join(v),
+    ("list", "enumerate"): lambda v: tuple(Rec(None, {"index": i, "value": e}) for i, e in enumerate(v)), ("list", "concat"): lambda v, o: v + o,
+    ("map", "get"): lambda v, k: v.get(k, NONE), ("map", "has"): lambda v, k: k in v, ("map", "keys"): tuple, ("map", "values"): lambda v: tuple(v.values()),
+    ("map", "entries"): lambda v: tuple(Rec(None, {"key": k, "value": x}) for k, x in v.items()), ("map", "with_entry"): lambda v, k, x: {**v, k: x},
+    ("map", "with_recent"): recent, ("map", "without"): lambda v, k: {a: b for a, b in v.items() if a != k}, ("map", "merge"): lambda v, o: {**v, **o},
+    ("int", "div_floor"): lambda v, b: divide(v, b, "floor"), ("int", "div_trunc"): lambda v, b: divide(v, b, "trunc"),
+    ("int", "mod_floor"): lambda v, b: divide(v, b, "mod"), ("int", "rem"): lambda v, b: divide(v, b, "rem"), ("int", "abs"): abs,
+    ("int", "min"): min, ("int", "max"): max, ("int", "clamp"): lambda v, a, b: max(a, min(v, b)), ("int", "pow"): pow,
+    ("int", "to_decimal"): decimal.Decimal, ("int", "to_float"): float, ("decimal", "abs"): abs,
+    ("decimal", "floor"): RND(decimal.ROUND_FLOOR), ("decimal", "ceil"): RND(decimal.ROUND_CEILING),
+    ("decimal", "round_half_up"): RND(decimal.ROUND_HALF_UP), ("decimal", "round_half_even"): RND(decimal.ROUND_HALF_EVEN),
+}
+
+
 class Interp:
     """The switches weaken the mechanism of section 5.6, to show that the leak search notices.
 
@@ -83,6 +136,7 @@ class Interp:
     def __init__(self, checker, record=True, inherit=True, by_kind=True):
         self.c, self.w, self.record, self.inherit, self.by_kind = checker, checker.w, record, inherit, by_kind
         self.contacted, self.steps = [], 0
+        self.pages = None                # url -> body for the fake network; other urls are then a lookup error
 
     # ---- entry points -------------------------------------------------------------------------
 
@@ -147,6 +201,9 @@ class Interp:
         host = urlparse(args["url"]).hostname
         if any(h != host for _, h in cap.limits): return Err(Rec("NetError.Denied", {"host": host}))
         self.contacted.append(host)
+        if self.pages is not None:
+            if args["url"] not in self.pages: return Err(Rec("NetError.Lookup", {"host": host}))
+            return Rec("http.Response", {"status": 200, "headers": {}, "body": self.pages[args["url"]]})
         return Rec("http.Response", {"status": 200, "headers": {}, "body": f"from {host}"})
 
     # ---- statements ---------------------------------------------------------------------------
@@ -164,10 +221,17 @@ class Interp:
         elif s.rule == "var_stmt": env.d[s.toks("LNAME")[0].t] = self.ev(s.node("expr"), env, ctx)
         elif s.rule == "assign":
             pl, op = s.node("place"), s.toks("P")[0].t
-            if len(pl.kids) > 1: raise Unsupported("assignment to a part")
-            v, name = self.ev(s.node("expr"), env, ctx), pl.toks("LNAME")[0].t
+            name = pl.toks("LNAME")[0].t
             d = env.find(name).d
-            d[name] = v if op == "=" else self.arith(op[0], d[name], v)
+            path = [k.text() if k.rule == "fname" else self.ev(k, env, ctx) for k in pl.nodes()]
+            v = self.ev(s.node("expr"), env, ctx)
+
+            def put(old, path):
+                if not path: return v if op == "=" else self.arith(op[0], old, v)
+                if isinstance(old, Rec): return Rec(old.name, {**old.f, path[0]: put(old.f[path[0]], path[1:])})
+                if not 0 <= path[0] < len(old): raise Fault("index")
+                return old[:path[0]] + (put(old[path[0]], path[1:]),) + old[path[0] + 1:]
+            d[name] = put(d[name], path)
         elif s.rule == "for_stmt":
             xs = self.ev(s.node("expr"), env, ctx)
             for x in [Rec(None, {"key": k, "value": v}) for k, v in xs.items()] if isinstance(xs, dict) else xs:
@@ -184,7 +248,7 @@ class Interp:
                 try: self.block(s.node("block"), e, ctx)
                 except Break: break
                 except Continue: continue
-        elif s.rule == "assert_stmt" and not self.holds(s, env, ctx): raise Fault("assertion failed")
+        elif s.rule == "assert_stmt" and not self.holds(s, env, ctx): raise Fault(f"line {st.line}: assertion failed: {s.node('expr').text()}")
 
     def holds(self, n, env, ctx):
         """An assertion or example line."""
@@ -218,7 +282,8 @@ class Interp:
             if k.rule == "return_expr": raise Return(self.ev(k.node("expr"), env, ctx) if k.node("expr") else None)
             if k.rule == "fail_expr": raise Leave(self.ev(k.node("expr"), env, ctx))
             v, h = self.ev(k, env, ctx), n.node("handler")
-            if not h or not (isinstance(v, Err) or v is NONE): return v
+            # On a call that can fail, `else` handles the error only: a successful `none` stays `none`.
+            if not h or not (isinstance(v, Err) if self.c.modes[id(h)] == "error" else v is NONE): return v
             e = Env(env)
             if h.toks("LNAME") and isinstance(v, Err): e.d[h.toks("LNAME")[0].t] = v.value
             return self.block(h.node("block"), e, ctx)
@@ -337,7 +402,9 @@ class Interp:
         if name == "new" and "max" in a: return Cell(a["value"])
         if name == "net": return self.fake_net()
         if name == "parse":
-            return int(a["text"]) if re.fullmatch(r"-?\d+", a["text"]) else Err(Rec("ParseError", {"expected": "an integer", "found": a["text"]}))
+            ok = re.fullmatch(r"-?\d{1,19}", a["text"]) and -2**63 <= int(a["text"]) < 2**63
+            return int(a["text"]) if ok else Err(Rec("ParseError", {"expected": "an integer", "found": a["text"]}))
+        if name in ("debug", "info", "warn", "error", "sleep"): return None
         raise Unsupported(name)
 
     def method(self, m, v, a, var, env, ctx):
@@ -349,47 +416,39 @@ class Interp:
                 r = self.call_value(x[0], [v.v], ctx)
                 if isinstance(r, Err): return r
                 v.v = r; return None
-        if m == "ok": return v.f["value"] if v.name == "Result.Ok" else NONE
-        if m == "name" and isinstance(v, Rec): return v.name.split(".")[-1]
+        if isinstance(v, Rec):
+            if m == "ok": return v.f["value"] if v.name == "Result.Ok" else NONE
+            if m == "name": return v.name.split(".")[-1]
+        if m == "show": return v if isinstance(v, str) else shown(v)
         if m == "len": return len(v)
         if m == "is_empty": return not v
-        if isinstance(v, str):
-            if m == "split": return tuple(v.split(x[0]))
-            if m == "take": return v[:x[0]]
-            if m == "drop": return v[x[0]:]
-            if m == "to_upper": return v.upper()
-            if m == "to_lower": return v.lower()
-            if m == "trim": return v.strip()
-            if m == "matches": return re.search(x[0], v) is not None
-            if m == "contains": return x[0] in v
-        if isinstance(v, int):
-            if m in ("div_floor", "div_trunc", "mod_floor") and x[0] == 0: raise Fault("division by zero")
-            if m == "div_floor": return v // x[0]
-            if m == "mod_floor": return v % x[0]
-            if m == "to_decimal": return decimal.Decimal(v)
-        if isinstance(v, decimal.Decimal) and m == "round_half_up": return int(v.to_integral_value(decimal.ROUND_HALF_UP))
-        if isinstance(v, tuple):
-            if m == "get": return v[x[0]] if 0 <= x[0] < len(v) else NONE
-            if m == "first": return v[0] if v else NONE
-            if m == "join": return x[0].join(v)
-            if m == "concat": return v + x[0]
-            if m == "enumerate": return tuple(Rec(None, {"index": i, "value": e}) for i, e in enumerate(v))
-            if m in ("map", "filter"):
-                out = []
-                for e in v:
-                    r = self.call_value(x[0], [e], ctx)
-                    if isinstance(r, Err): return r
-                    if m == "map": out.append(r)
-                    elif r: out.append(e)
-                return tuple(out)
-            if m == "sum": return sum(v)
-            if m == "push": env.find(var).d[var] = v + (x[0],); return None
-        if isinstance(v, dict):
-            if m == "get": return v.get(x[0], NONE)
-            if m == "has": return x[0] in v
-            if m == "with_entry": return {**v, x[0]: x[1]}
-            if m == "insert": env.find(var).d[var] = {**v, x[0]: x[1]}; return None
-        raise Unsupported(f".{m}")
+        if isinstance(v, tuple) and x and (isinstance(x[-1], Fn) or callable(x[-1])):
+            out, acc = [], x[0]
+            for e in v:
+                got = self.call_value(x[-1], [acc, e] if m == "fold" else [e], ctx)
+                if isinstance(got, Err): return got
+                out.append(got); acc = got
+                if m == "any" and got or m == "all" and not got: break
+            if m == "fold": return acc
+            if m == "any": return any(out)
+            if m == "all": return all(out)
+            if m == "map": return tuple(out)
+            if m == "filter": return tuple(e for e, keep in zip(v, out) if keep)
+            pairs = sorted(zip(out, range(len(v))), reverse=m == "max_by")
+            if m in ("min_by", "max_by"): return v[next(i for i, k in enumerate(out) if k == pairs[0][0])] if v else NONE
+            if m == "sort_by": return tuple(v[i] for _, i in pairs)
+            if m == "group_by":
+                groups = {}
+                for k, e in zip(out, v): groups[k] = groups.get(k, ()) + (e,)
+                return groups
+        if m in ("push", "pop", "clear", "insert", "remove"):
+            new, got = {"push": lambda: (v + (x[0],), None), "pop": lambda: (v[:-1], v[-1] if v else NONE), "clear": lambda: (type(v)(), None),
+                        "insert": lambda: ({**v, x[0]: x[1]}, None), "remove": lambda: ({k: e for k, e in v.items() if k != x[0]}, None)}[m]()
+            env.find(var).d[var] = new
+            return got
+        kind = "bool" if isinstance(v, bool) else {str: "str", int: "int", decimal.Decimal: "decimal", tuple: "list", dict: "map"}.get(type(v))
+        if (kind, m) not in LIBRARY: raise Unsupported(f".{m} on {kind}")
+        return LIBRARY[kind, m](v, *x)
 
     def primary(self, p, env, ctx):
         k = p.kids[0]
@@ -414,10 +473,16 @@ class Interp:
             raise Unsupported("sql")
         if t.k == "STRING":
             subs, q = iter(t.subs or []), 3 if t.t.startswith('"""') else 1
-            parts = re.split(r"\$\{[^}]*\}", t.t[q:-q])
+            parts, src, i = [""], t.t[q:-q], 0
+            while i < len(src):
+                if src.startswith("${", i):
+                    depth, i = 1, i + 2
+                    while depth: depth += (src[i] == "{") - (src[i] == "}"); i += 1
+                    parts.append("")
+                else: parts[-1] += src[i:i + 2] if src[i] == "\\" else src[i]; i += 2 if src[i] == "\\" else 1
             out = parts[0]
-            for x in parts[1:]: out += str(self.ev(next(subs), env, ctx)) + x
-            return out.replace("\\n", "\n").replace('\\"', '"')
+            for x in parts[1:]: out += self.method("show", self.ev(next(subs), env, ctx), {}, None, env, ctx) + x
+            return re.sub(r"\\(.)", lambda m: {"n": "\n", "t": "\t", "r": "\r"}.get(m.group(1), m.group(1)), out)
         return {"true": True, "false": False, "none": NONE}[t.t]
 
     def if_expr(self, n, env, ctx):

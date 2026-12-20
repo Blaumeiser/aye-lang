@@ -1,0 +1,51 @@
+module shop.money
+
+use std.int
+
+pub enum MoneyError {
+  Empty,
+  TooPrecise(text: Str),
+  Malformed(text: Str),
+}
+
+fn is_digits(text: Str) -> Bool {
+  text.len() > 0 && text.chars().all(c => "0123456789".contains(c))
+}
+examples {
+  is_digits("042") == true
+  is_digits("") == false
+  is_digits("4a") == false
+}
+
+/// Turns an amount such as "12.50" into cents. Errors carry the text as it was given.
+pub fn parse_cents(text: Str) -> Int ! MoneyError {
+  let trimmed = text.trim()
+  if trimmed.is_empty() { fail MoneyError.Empty }
+  let negative = trimmed.starts_with("-")
+  let amount = if negative { trimmed.drop(1) } else { trimmed }
+  let parts = amount.split(".")
+  if parts.len() > 2 || !parts.all(part => is_digits(part)) { fail MoneyError.Malformed(text) }
+  let whole = parts.get(0) else { "0" }
+  let fraction = parts.get(1) else { "0" }
+  if fraction.len() > 2 { fail MoneyError.TooPrecise(text) }
+  let units = int.parse(whole) else _ { fail MoneyError.Malformed(text) }
+  let digits = int.parse(fraction) else _ { fail MoneyError.Malformed(text) }
+  let hundredths = if fraction.len() == 1 { digits * 10 } else { digits }
+  let cents = units * 100 + hundredths
+  if negative { -cents } else { cents }
+}
+examples {
+  parse_cents("12.50")? == 1250
+  parse_cents("3.5")? == 350
+  parse_cents("3.05")? == 305
+  parse_cents("7")? == 700
+  parse_cents("  -0.25 ")? == -25
+  parse_cents("") fails MoneyError.Empty
+  parse_cents("   ") fails MoneyError.Empty
+  parse_cents("1.234") fails MoneyError.TooPrecise("1.234")
+  parse_cents(".5") fails MoneyError.Malformed(".5")
+  parse_cents("5.") fails MoneyError.Malformed("5.")
+  parse_cents("+5") fails MoneyError.Malformed("+5")
+  parse_cents("-") fails MoneyError.Malformed("-")
+  parse_cents("1.2.3") fails MoneyError.Malformed("1.2.3")
+}

@@ -1,0 +1,54 @@
+module shop.users
+
+use std.http
+use std.int
+
+record User { id: Int, email: Str, name: Str }
+
+record NewUser { email: Str, name: Str }
+
+enum CreateError { EmailTaken }
+
+fn find_user(id: Int) -> User? ! DbError uses Db {
+  Db.first(sql"select id, email, name from users where id = ${id}")?
+}
+
+/// Adds the user and its audit row, both or neither.
+fn create_user(input: NewUser) -> User ! CreateError | DbError uses Db {
+  Db.tx(() => {
+    let added: User? = Db.first(sql"""
+      insert into users (email, name) values (${input.email}, ${input.name})
+      on conflict (email) do nothing
+      returning id, email, name
+      """)?
+    let user = added else { fail CreateError.EmailTaken }
+    let _ = Db.exec(sql"insert into audit (action, user_id) values ('created', ${user.id})")?
+    user
+  })?
+}
+
+fn route(req: http.Request) -> http.Response uses Db {
+  match req.route() {
+    ["GET", "users", text] => {
+      let id = int.parse(text) else { return http.text("the id must be an integer", status: 400) }
+      let found = find_user(id) else cause { return http.internal_error(cause) }
+      let user = found else { return http.text("no such user", status: 404) }
+      http.json(user)
+    }
+    ["POST", "users"] => {
+      let input: NewUser = req.decode() else { return http.text("expected JSON with email and name", status: 400) }
+      let user = create_user(input) else e {
+        return match e {
+          CreateError.EmailTaken => http.text("email is already taken", status: 409),
+          DbError as cause => http.internal_error(cause),
+        }
+      }
+      http.json(user, status: 201)
+    }
+    _ => http.text("not found", status: 404),
+  }
+}
+
+pub fn main() ! NetError uses Db, Net {
+  http.serve(route, port: 8080)?
+}
