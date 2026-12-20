@@ -4,7 +4,7 @@
 
 A design for a programming language whose main author is an AI coding agent.
 
-**Status: design, with a small prototype.** There is no compiler, runtime or package to install. This repository holds the design document, [DESIGN.md](DESIGN.md), and a [checker](prototype/README.md) that tests its type and permission rules against the samples in it.
+**Status: closed.** Four comparisons with TypeScript found no benefit that would justify building it (see [Does it help?](#does-it-help)). There is no compiler, runtime or package to install. This repository holds the design document, [DESIGN.md](DESIGN.md), and a [checker](prototype/README.md) that tests its type and permission rules against the samples in it.
 
 ## The idea
 
@@ -24,7 +24,9 @@ fn find_item(sku: Str) -> Item ! OrderError | DbError uses Db {
 
 ## Does it help?
 
-So far, no. Agents will probably write worse first drafts in any language they were not trained on, and Aye bets that later changes to existing programs will be cheaper and safer. A [first small trial](prototype/trial/README.md) shows that agents can write working Aye from the two-page guide. Two comparisons with TypeScript, [one file of 700 lines](prototype/comparison/README.md) and [eight modules of 1,400](prototype/comparison2/README.md), each with six changes, found no difference in safety: every run in both languages passed every hidden scenario, also when the agents had no tests to run, and no agent broke the module rules when [changes tempted it to](prototype/comparison3/README.md). With a smaller model, Aye cost 11%, 23% and, without tests, 56% more output; on the fourth task the cost was equal. [Section 1.2](DESIGN.md#12-what-the-evidence-says) sets out the evidence for and against, and [section 13.2](DESIGN.md#132-main-risks) describes an early test.
+So far, no. Agents will probably write worse first drafts in any language they were not trained on, and Aye bets that later changes to existing programs will be cheaper and safer. A [first small trial](prototype/trial/README.md) shows that agents can write working Aye from the two-page guide. Two comparisons with TypeScript, [one file of 700 lines](prototype/comparison/README.md) and [eight modules of 1,400](prototype/comparison2/README.md), each with six changes, found no difference in safety: every run in both languages passed every hidden scenario, also when the agents had no tests to run, and no agent broke the module rules when [changes tempted it to](prototype/comparison3/README.md). With a smaller model, Aye cost 11%, 23% and, without tests, 56% more output; on the fourth task the cost was equal. The unfamiliarity cost that [section 13.2](DESIGN.md#132-main-risks) named as the main risk was real, and nothing paid it back.
+
+The project therefore stopped before building a compiler. [Section 13.6](DESIGN.md#136-conclusion) says what was learned: agents learned the language from a two-page guide; the checks found nothing that the agents got wrong in TypeScript; and the one claim left untested is that capabilities stop mistakes an agent does not know it is making. The comparisons' method and tools may be useful to anyone testing a language for agents.
 
 ## Where to start reading
 

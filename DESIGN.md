@@ -1,6 +1,6 @@
 # Aye: a programming language for AI coding agents
 
-Design document, version 0.4, 20 December 2026. The rules have been through three paper reviews; the fixes made after the third have not been reviewed. The folder `prototype/` contains a small checker for the type and effect rules, and its README says what it does not cover. There is no compiler, runtime or standard library.
+Design document, version 0.4, 20 December 2026. **The project is closed:** four comparisons with TypeScript found no benefit that would justify building it; [section 13.6](#136-conclusion) says what was learned. The rules have been through three paper reviews; the fixes made after the third have not been reviewed. The folder `prototype/` contains a small checker for the type and effect rules, and its README says what it does not cover. There is no compiler, runtime or standard library.
 
 **Contents**
 
@@ -1725,7 +1725,7 @@ The effect log (1e) comes before real I/O (1g), because adding it later would me
 
 ### 13.2 Main risks
 
-1. **The unfamiliarity cost never pays back.** First drafts will be worse than in Python or TypeScript. If later changes are not cheaper, Aye has no reason to exist. Test this before stage 1g, when little has been sunk into the library: the same agent makes a series of changes to the same program in Aye and in TypeScript, with the guide's tokens counted.
+1. **The unfamiliarity cost never pays back.** First drafts will be worse than in Python or TypeScript. If later changes are not cheaper, Aye has no reason to exist. Test this before stage 1g, when little has been sunk into the library: the same agent makes a series of changes to the same program in Aye and in TypeScript, with the guide's tokens counted. *Tested in section 13.4: the risk came true.*
 2. **Library scope.** An own runtime means owning HTTP, TLS integration, database drivers and their security fixes, indefinitely.
 3. **Speed.** Interpreted code with reference counting may be too slow for services that compute much between I/O calls.
 4. **Wrong replays.** A misleading replay is worse than none, hence the constant comparison in CI.
@@ -1765,7 +1765,7 @@ On 20 December 2026, fresh agents each made the same six changes, one at a time,
 | Module rule breaks and hidden scenarios failed, all runs | 0 | 0 |
 | Output tokens, Haiku, mean of 3 | 38,104 | 38,161 |
 
-Agents that knew Aye only from Appendix A kept both programs correct through every change. So did the TypeScript agents, so on safety no test separated the languages: not where 33 deliberately tested places had to change across modules, and not when the only feedback was the checker. On cost, Aye was the same for Opus and dearer for Haiku in all three: every Aye run wrote more than every TypeScript run, by 11%, 23% and 56% on average, three complete splits that chance would hardly give. This is risk 1: the unfamiliarity cost is real for smaller models, and these tasks did not pay it back. A fourth test tempted the agents to break the module rules of the specification, where only Aye would refuse the resulting import cycle; no agent in either language broke them, and the cost was equal. A rule the agent can read is kept with or without enforcement. What remains untested are failures the agent makes without knowing, such as a secret that reaches a log or a network call where none should be, which effects, capabilities and secrets (sections 5, 8.3 and 12) are meant to prevent. Material, programs and results are in `prototype/comparison/` and `prototype/comparison2/`.
+Agents that knew Aye only from Appendix A kept both programs correct through every change. So did the TypeScript agents, so on safety no test separated the languages: not where 33 deliberately tested places had to change across modules, and not when the only feedback was the checker. On cost, Aye was the same for Opus and dearer for Haiku in all three: every Aye run wrote more than every TypeScript run, by 11%, 23% and 56% on average, three complete splits that chance would hardly give. This is risk 1: the unfamiliarity cost is real for smaller models, and these tasks did not pay it back. A fourth test tempted the agents to break the module rules of the specification, where only Aye would refuse the resulting import cycle; no agent in either language broke them, and the cost was equal. A rule the agent can read is kept with or without enforcement. What remains untested are failures the agent makes without knowing, such as a secret that reaches a log or a network call where none should be, which effects, capabilities and secrets (sections 5, 8.3 and 12) are meant to prevent. Material, programs and results are in `prototype/comparison/`, `prototype/comparison2/` and `prototype/comparison3/`.
 
 ### 13.5 What would change a decision
 
@@ -1778,6 +1778,19 @@ Agents that knew Aye only from Appendix A kept both programs correct through eve
 | Names inserted for positional arguments | `E0309` and bugs show that swapped arguments still get through |
 | Production recording | it costs more than operators accept: keep reports only |
 | Examples beside functions | they drive up the cost of ordinary file reads: move them to the test file |
+
+### 13.6 Conclusion
+
+The project stopped here, on 20 December 2026, before stage 1 of section 13.1. Its bet was that a language built for agents would make changes to existing programs cheaper and safer, enough to pay for being unfamiliar. In 26 runs over four comparisons (section 13.4), it did not.
+
+What was learned:
+
+1. **Agents can learn a new language from a short guide.** With only Appendix A, about 2,000 tokens, even the smallest model kept programs of eight modules correct through every change. Unfamiliarity did not cost correctness.
+2. **It cost tokens, for smaller models.** Haiku wrote 11%, 23% and 56% more output in Aye in three rounds, and the same in the fourth, whose changes were small; Opus wrote the same in both languages. Aye programs were about 15% shorter, but not cheaper to write.
+3. **The checks found nothing to catch.** Agents in TypeScript made no mistake that the hidden scenarios saw, with or without tests to run, and kept the written module rules without enforcement. Aye's checker rejected few drafts and never a wrong design. Mistakes that the agent cannot see or does not know to avoid were not tested; they are where enforcement could still matter.
+4. **The method worked and is reusable.** A plan written before any result, a specification written by an agent that knows nothing of the language under test, hidden scenarios after every change, and audits of the agents' commands. The harness had two bugs of its own (an exit status of 0 on failure, and a broken copy of the fake); both were found by cross-checks, not by the agents.
+
+What would justify reopening it: evidence that agents in a mainstream language regularly make the mistakes of point 3, such as a secret that reaches a log or a network call from code that should have none, at a rate that tests and review miss. Even then, the first thing to build would be Aye's capability and secret rules as a checker for an existing language, not a new language.
 
 ## 14. Open questions
 
