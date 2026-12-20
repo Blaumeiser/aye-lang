@@ -397,7 +397,7 @@ class Interp:
         if name == "retry":
             for _ in range(a["attempts"]):
                 r = self.call_value(a["body"], [], ctx)
-                if not isinstance(r, Err): break
+                if not isinstance(r, Err) or a.get("when", NONE) is not NONE and not self.call_value(a["when"], [r.value], ctx): break
             return r
         if name == "new" and "max" in a: return Cell(a["value"])
         if name == "net": return self.fake_net()

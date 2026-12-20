@@ -20,3 +20,7 @@ fn load_orders(user_id: Int) -> List<Order> ! NetError uses Net
 fn fetch_price(sku: Str) -> Int ! NetError uses Net
 
 fn model_request(question: Question) -> http.Request
+
+enum MailError { Busy, Rejected(address: Str) }
+
+fn send(mail: Str) -> Int ! MailError

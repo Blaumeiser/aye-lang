@@ -9,7 +9,7 @@ HERE = pathlib.Path(__file__).parent
 # Names that the two loose statement fragments take from their surroundings.
 FRAGMENT_ENV = """
 fn outcomes(sku: Str, to: Currency)
-fn forms(text: Str, prices: List<Int>, users: List<User>, by_id: Map<Int, User>, skus: List<Str>)
+fn forms(text: Str, mail: Str, prices: List<Int>, users: List<User>, by_id: Map<Int, User>, skus: List<Str>)
 """
 
 

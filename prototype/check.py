@@ -852,7 +852,9 @@ class Checker:
         self.push()
         self.modes[id(h)] = "error" if e else "optional"
         if e:
-            if name is None: self.err("E0501", h, "name the error, or write else _ to discard it")
+            if name is None and not isinstance(pt, TV) and pt[0] == "opt":
+                self.err("E0501", h, "this call can fail and can also give none: handle the error with else e or else _, then none with a second else")
+            elif name is None: self.err("N19", h, "`else` becomes `else _`, which discards the error")
             else: self.bind(name, ("errs", frozenset(e)), h)
             inner = t
         elif not isinstance(pt, TV) and pt[0] == "opt":

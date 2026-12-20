@@ -142,6 +142,15 @@ fn a() -> Int { result.of(() => int.parse("7")?).ok() else { 0 } }
 // ok
 fn a() -> Int uses Timing { let r: Int = within 1s { 3 } else _ { 4 }
   r }
+// N19
+fn a(text: Str) -> Int { int.parse(text) else { 0 } }
+// E0501
+fn a(sku: Str) -> Item? uses Db { Db.first(sql"select * from items where sku = ${sku}") else { none } }
+// ok
+fn a(sku: Str) -> Item? uses Db { Db.first(sql"select * from items where sku = ${sku}") else _ { none } }
+// E0601
+fn a(job: () -> Int ! NetError uses none) -> Int ! NetError uses Timing { let f: () -> Int ! NetError uses Timing = () => task.retry(() => job()?, attempts: 2, backoff: 1s, when: e => cell.new(1, max: 1kb).get() == 1)?
+  f()? }
 // syntax
 let o = Order { sku: "x" }
 // syntax

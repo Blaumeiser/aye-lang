@@ -727,7 +727,7 @@ let rate = usd_rate(to) else _ { 1.0 }
 - `e?` gives the value, or leaves the enclosing function with the error. The error set of `e` must be contained in that of the function. Nothing is converted, so there is no equivalent of Rust's `From`.
 - `else name { .. }` runs the block on failure. The block produces a replacement value or leaves.
 - If the call can fail and its value is optional (`T? ! E`), `else` handles the error only. A successful `none` stays `none`, and a second step deals with it: `let found = Db.first(q) else e { .. }`, then `let user = found else { .. }`.
-- `else _ { .. }` discards the error on purpose. `aye review` lists each new one.
+- `else _ { .. }` discards the error on purpose. A missing `_` is added (`N19`), except where the value is optional, because the block could then be meant for `none`. `aye review` lists each new one.
 - `fail e` leaves with an error. In a closure, `?`, `fail` and `return` leave the closure.
 - Using a fallible call as a plain value is error `E0501`.
 
@@ -789,14 +789,19 @@ The presence of `uses` on a parameter's function type decides who supplies the c
 **Without `uses`: the caller pays.** Such a parameter is an *open function*. It may do anything its writer may do. Its effects count against the function in which the closure is written, at the point where it is written, and it keeps the capabilities that were in force there. The parameter is local-only. Passing a named function, such as `http.serve(route, ..)`, counts in the same way.
 
 ```aye
-fn retry<T, E>(body: () -> T ! E, attempts: Int, backoff: Duration) -> T ! E
+fn retry<T, E>(body: () -> T ! E, attempts: Int, backoff: Duration, when: ((E) -> Bool)? = none) -> T ! E
   uses Timing
   requires attempts >= 1
 {
   var left = attempts
   while left > 1 {
-    let outcome = result.of(() => body()?)
-    if let value = outcome.ok() { return value }
+    let failure = match result.of(() => body()?) {
+      Result.Ok(value) => return value,
+      Result.Err(error) => error,
+    }
+    if let worth_it = when {
+      if !worth_it(failure) { fail failure }
+    }
     task.sleep(backoff)
     left -= 1
   }
@@ -804,7 +809,7 @@ fn retry<T, E>(body: () -> T ! E, attempts: Int, backoff: Duration) -> T ! E
 }
 ```
 
-The pause between attempts is always the same. `retry` declares only its own waiting and needs no effect variable. `() => Net.get(url, timeout: 1s)?` charges `Net` to whoever wrote it.
+The pause between attempts is always the same. `when` limits which errors are tried again: `when: e => e == MailError.Unavailable`. Without it, all are. `retry` declares only its own waiting and needs no effect variable. `() => Net.get(url, timeout: 1s)?` charges `Net` to whoever wrote it.
 
 **With `uses`: the callee supplies it, and nothing else is allowed.**
 
@@ -1327,7 +1332,7 @@ next: aye fix 1:A | aye fix 1:B
 1 E0201 unknown-name  shop.orders.usd_rate  orders.aye:66 @19c4e7d2
   task.retry_with_backoff(() => Net.get(url, timeout: 2s)?, max: 3)
        ^^^^^^^^^^^^^^^^^^ no such function in std.task
-  closest: task.retry<T, E>(body: () -> T ! E, attempts: Int, backoff: Duration) -> T ! E
+  closest: task.retry<T, E>(body: () -> T ! E, attempts: Int, backoff: Duration, when: ((E) -> Bool)? = none) -> T ! E
   fix A choice: task.retry(() => Net.get(url, timeout: 2s)?, attempts: 3, backoff: todo("backoff"))
 ```
 
@@ -1414,6 +1419,7 @@ When foreign syntax has exactly one sensible reading, the compiler takes it, car
 | `N16` | `...x` | `..x` |
 | `N17` | `/* .. */` | `//` lines |
 | `N18` | `\|x\| e`, `lambda x: e`, `function(x) { .. }`; `&x` | `x => e`, `x => { .. }`; `x` |
+| `N19` | `else { .. }` on a call that can fail and whose value is not optional | `else _ { .. }` |
 
 Conditions that keep each row to one reading:
 
@@ -1436,7 +1442,7 @@ Anything with two readings is an error that offers a choice. Examples:
 | `x?.y` | on an optional it would hide an absence; the fix shows `else` and `if let` |
 | `Promise.all([..])`, `asyncio.gather(..)` | branches of `par` need names |
 | `xs[-1]` | the last element in Python, undefined in JavaScript, a panic in Rust; the fix offers `last` |
-| `else { .. }` on a fallible call | the author may have meant "no result", not "the database is down"; the fixes are `?` and `else _` |
+| `else { .. }` on a fallible call whose value is optional | the author may have meant "no result", not "the database is down"; the fixes are `?` and `else _` |
 | `total // 2` | a division in Python, a comment elsewhere (`E0105`) |
 | `m[key]` on a map | donors return nothing, fault or insert; the fix offers `get` |
 | `"{name}"` with `name` in scope | may be a mistake or literal text |
@@ -1869,6 +1875,7 @@ let port = int.parse(text) else _ { 8080 }
 let id = OrderId.from(7)
 let plain = id.value() + 1
 let is_code = text.matches(re"^[A-Z]{3}$")
+let sent = task.retry(() => send(mail)?, attempts: 3, backoff: 1s, when: e => e == MailError.Busy)?
 let half = total.div_floor(2)
 let label = match total { 0 => "none", 1 | 2 => "few", _ => "many" }
 let later: Decimal = todo("exchange rate")
@@ -2094,7 +2101,7 @@ fn encode<T: Json>(value: T) -> Str
 fn parse(text: Str) -> Int ! ParseError
 
 // task
-fn retry<T, E>(body: () -> T ! E, attempts: Int, backoff: Duration) -> T ! E uses Timing
+fn retry<T, E>(body: () -> T ! E, attempts: Int, backoff: Duration, when: ((E) -> Bool)? = none) -> T ! E uses Timing
 fn sleep(time: Duration) uses Timing
 
 // result
