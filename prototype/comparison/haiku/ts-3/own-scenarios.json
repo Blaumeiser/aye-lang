@@ -1,0 +1,1566 @@
+[
+ {
+  "name": "stock of a new product",
+  "steps": [
+   {
+    "in": "product mug 500",
+    "out": "product mug price 500",
+    "calls": []
+   },
+   {
+    "in": "stock mug",
+    "out": "stock mug on-hand 0 reserved 0 free 0",
+    "calls": []
+   },
+   {
+    "in": "receive mug 10",
+    "out": "stock mug on-hand 10 reserved 0 free 10",
+    "calls": []
+   },
+   {
+    "in": "receive mug 5",
+    "out": "stock mug on-hand 15 reserved 0 free 15",
+    "calls": []
+   },
+   {
+    "in": "stock mug",
+    "out": "stock mug on-hand 15 reserved 0 free 15",
+    "calls": []
+   }
+  ]
+ },
+ {
+  "name": "simple order from start to shipping",
+  "steps": [
+   {
+    "in": "product mug 500",
+    "out": "product mug price 500",
+    "calls": []
+   },
+   {
+    "in": "receive mug 10",
+    "out": "stock mug on-hand 10 reserved 0 free 10",
+    "calls": []
+   },
+   {
+    "in": "customer anna acc1",
+    "out": "customer anna account acc1",
+    "calls": []
+   },
+   {
+    "in": "order anna",
+    "out": "order o1 open",
+    "calls": []
+   },
+   {
+    "in": "add o1 mug 3",
+    "out": "order o1 mug 3 total 1500",
+    "calls": []
+   },
+   {
+    "in": "stock mug",
+    "out": "stock mug on-hand 10 reserved 3 free 7",
+    "calls": []
+   },
+   {
+    "in": "pay o1",
+    "out": "paid o1 1500 r1",
+    "calls": [
+     "charge acc1 1500 -> r1"
+    ]
+   },
+   {
+    "in": "stock mug",
+    "out": "stock mug on-hand 10 reserved 3 free 7",
+    "calls": []
+   },
+   {
+    "in": "ship o1",
+    "out": "shipped o1",
+    "calls": []
+   },
+   {
+    "in": "stock mug",
+    "out": "stock mug on-hand 7 reserved 0 free 7",
+    "calls": []
+   },
+   {
+    "in": "show o1",
+    "out": "order o1 anna shipped\nmug 3 at 500 = 1500\ngoods 1500\ndiscount 0\ntotal 1500\npaid 1500 r1 day 1",
+    "calls": []
+   }
+  ]
+ },
+ {
+  "name": "adding to the same line",
+  "steps": [
+   {
+    "in": "product mug 500",
+    "out": "product mug price 500",
+    "calls": []
+   },
+   {
+    "in": "product pen 33",
+    "out": "product pen price 33",
+    "calls": []
+   },
+   {
+    "in": "receive mug 10",
+    "out": "stock mug on-hand 10 reserved 0 free 10",
+    "calls": []
+   },
+   {
+    "in": "receive pen 10",
+    "out": "stock pen on-hand 10 reserved 0 free 10",
+    "calls": []
+   },
+   {
+    "in": "customer anna acc1",
+    "out": "customer anna account acc1",
+    "calls": []
+   },
+   {
+    "in": "order anna",
+    "out": "order o1 open",
+    "calls": []
+   },
+   {
+    "in": "add o1 mug 2",
+    "out": "order o1 mug 2 total 1000",
+    "calls": []
+   },
+   {
+    "in": "add o1 pen 1",
+    "out": "order o1 pen 1 total 1033",
+    "calls": []
+   },
+   {
+    "in": "add o1 mug 4",
+    "out": "order o1 mug 6 total 3033",
+    "calls": []
+   },
+   {
+    "in": "show o1",
+    "out": "order o1 anna open\nmug 6 at 500 = 3000\npen 1 at 33 = 33\ngoods 3033\ndiscount 0\ntotal 3033\ndeadline day 8",
+    "calls": []
+   },
+   {
+    "in": "stock mug",
+    "out": "stock mug on-hand 10 reserved 6 free 4",
+    "calls": []
+   }
+  ]
+ },
+ {
+  "name": "reserved units cannot be ordered twice",
+  "steps": [
+   {
+    "in": "product mug 500",
+    "out": "product mug price 500",
+    "calls": []
+   },
+   {
+    "in": "receive mug 5",
+    "out": "stock mug on-hand 5 reserved 0 free 5",
+    "calls": []
+   },
+   {
+    "in": "customer anna acc1",
+    "out": "customer anna account acc1",
+    "calls": []
+   },
+   {
+    "in": "customer ben acc2",
+    "out": "customer ben account acc2",
+    "calls": []
+   },
+   {
+    "in": "order anna",
+    "out": "order o1 open",
+    "calls": []
+   },
+   {
+    "in": "order ben",
+    "out": "order o2 open",
+    "calls": []
+   },
+   {
+    "in": "add o1 mug 3",
+    "out": "order o1 mug 3 total 1500",
+    "calls": []
+   },
+   {
+    "in": "add o2 mug 3",
+    "out": "error only 2 free",
+    "calls": []
+   },
+   {
+    "in": "add o2 mug 2",
+    "out": "order o2 mug 2 total 1000",
+    "calls": []
+   },
+   {
+    "in": "add o1 mug 1",
+    "out": "error only 0 free",
+    "calls": []
+   },
+   {
+    "in": "receive mug 1",
+    "out": "stock mug on-hand 6 reserved 5 free 1",
+    "calls": []
+   },
+   {
+    "in": "add o1 mug 1",
+    "out": "order o1 mug 4 total 2000",
+    "calls": []
+   }
+  ]
+ },
+ {
+  "name": "bulk discount on one line",
+  "steps": [
+   {
+    "in": "product mug 101",
+    "out": "product mug price 101",
+    "calls": []
+   },
+   {
+    "in": "receive mug 50",
+    "out": "stock mug on-hand 50 reserved 0 free 50",
+    "calls": []
+   },
+   {
+    "in": "customer anna acc1",
+    "out": "customer anna account acc1",
+    "calls": []
+   },
+   {
+    "in": "order anna",
+    "out": "order o1 open",
+    "calls": []
+   },
+   {
+    "in": "add o1 mug 9",
+    "out": "order o1 mug 9 total 909",
+    "calls": []
+   },
+   {
+    "in": "add o1 mug 1",
+    "out": "order o1 mug 10 total 960",
+    "calls": []
+   },
+   {
+    "in": "show o1",
+    "out": "order o1 anna open\nmug 10 at 101 = 1010\ngoods 1010\ndiscount 50 bulk\ntotal 960\ndeadline day 8",
+    "calls": []
+   },
+   {
+    "in": "pay o1",
+    "out": "paid o1 960 r1",
+    "calls": [
+     "charge acc1 960 -> r1"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "declined payment leaves the order open",
+  "steps": [
+   {
+    "in": "product mug 500",
+    "out": "product mug price 500",
+    "calls": []
+   },
+   {
+    "in": "receive mug 10",
+    "out": "stock mug on-hand 10 reserved 0 free 10",
+    "calls": []
+   },
+   {
+    "in": "customer anna bad1",
+    "out": "customer anna account bad1",
+    "calls": []
+   },
+   {
+    "in": "order anna",
+    "out": "order o1 open",
+    "calls": []
+   },
+   {
+    "in": "add o1 mug 2",
+    "out": "order o1 mug 2 total 1000",
+    "calls": []
+   },
+   {
+    "in": "pay o1",
+    "out": "error payment declined",
+    "calls": [
+     "charge bad1 1000 -> declined"
+    ]
+   },
+   {
+    "in": "show o1",
+    "out": "order o1 anna open\nmug 2 at 500 = 1000\ngoods 1000\ndiscount 0\ntotal 1000\ndeadline day 8",
+    "calls": []
+   },
+   {
+    "in": "stock mug",
+    "out": "stock mug on-hand 10 reserved 2 free 8",
+    "calls": []
+   },
+   {
+    "in": "account anna acc1",
+    "out": "customer anna account acc1",
+    "calls": []
+   },
+   {
+    "in": "pay o1",
+    "out": "paid o1 1000 r1",
+    "calls": [
+     "charge acc1 1000 -> r1"
+    ]
+   },
+   {
+    "in": "show o1",
+    "out": "order o1 anna paid\nmug 2 at 500 = 1000\ngoods 1000\ndiscount 0\ntotal 1000\npaid 1000 r1 day 1",
+    "calls": []
+   }
+  ]
+ },
+ {
+  "name": "flaky account",
+  "steps": [
+   {
+    "in": "product mug 500",
+    "out": "product mug price 500",
+    "calls": []
+   },
+   {
+    "in": "receive mug 10",
+    "out": "stock mug on-hand 10 reserved 0 free 10",
+    "calls": []
+   },
+   {
+    "in": "customer anna flaky1",
+    "out": "customer anna account flaky1",
+    "calls": []
+   },
+   {
+    "in": "order anna",
+    "out": "order o1 open",
+    "calls": []
+   },
+   {
+    "in": "order anna",
+    "out": "order o2 open",
+    "calls": []
+   },
+   {
+    "in": "add o1 mug 2",
+    "out": "order o1 mug 2 total 1000",
+    "calls": []
+   },
+   {
+    "in": "add o2 mug 1",
+    "out": "order o2 mug 1 total 500",
+    "calls": []
+   },
+   {
+    "in": "pay o1",
+    "out": "paid o1 1000 r1",
+    "calls": [
+     "charge flaky1 1000 -> unavailable",
+     "charge flaky1 1000 -> r1"
+    ]
+   },
+   {
+    "in": "pay o1",
+    "out": "error order is paid",
+    "calls": []
+   },
+   {
+    "in": "pay o2",
+    "out": "paid o2 500 r2",
+    "calls": [
+     "charge flaky1 500 -> unavailable",
+     "charge flaky1 500 -> r2"
+    ]
+   },
+   {
+    "in": "pay o2",
+    "out": "error order is paid",
+    "calls": []
+   },
+   {
+    "in": "sales 1 1",
+    "out": "mug sold 3 back 0\ncharged 1500\nrefunded 0\nnet 1500\ncredit given 0\ncredit used 0",
+    "calls": []
+   }
+  ]
+ },
+ {
+  "name": "cancel a paid order",
+  "steps": [
+   {
+    "in": "product mug 500",
+    "out": "product mug price 500",
+    "calls": []
+   },
+   {
+    "in": "receive mug 10",
+    "out": "stock mug on-hand 10 reserved 0 free 10",
+    "calls": []
+   },
+   {
+    "in": "customer anna acc1",
+    "out": "customer anna account acc1",
+    "calls": []
+   },
+   {
+    "in": "order anna",
+    "out": "order o1 open",
+    "calls": []
+   },
+   {
+    "in": "add o1 mug 4",
+    "out": "order o1 mug 4 total 2000",
+    "calls": []
+   },
+   {
+    "in": "day 3",
+    "out": "day 3",
+    "calls": []
+   },
+   {
+    "in": "pay o1",
+    "out": "paid o1 2000 r1",
+    "calls": [
+     "charge acc1 2000 -> r1"
+    ]
+   },
+   {
+    "in": "cancel o1",
+    "out": "cancelled o1 refunded 2000",
+    "calls": [
+     "refund r1 2000 -> ok"
+    ]
+   },
+   {
+    "in": "stock mug",
+    "out": "stock mug on-hand 10 reserved 0 free 10",
+    "calls": []
+   },
+   {
+    "in": "show o1",
+    "out": "order o1 anna cancelled\nmug 4 at 500 = 2000\ngoods 2000\ndiscount 0\ntotal 2000\npaid 2000 r1 day 3",
+    "calls": []
+   },
+   {
+    "in": "sales 1 9",
+    "out": "mug sold 4 back 4\ncharged 2000\nrefunded 2000\nnet 0\ncredit given 0\ncredit used 0",
+    "calls": []
+   }
+  ]
+ },
+ {
+  "name": "sales report with two products",
+  "steps": [
+   {
+    "in": "product mug 500",
+    "out": "product mug price 500",
+    "calls": []
+   },
+   {
+    "in": "product pen 33",
+    "out": "product pen price 33",
+    "calls": []
+   },
+   {
+    "in": "product cup 80",
+    "out": "product cup price 80",
+    "calls": []
+   },
+   {
+    "in": "receive mug 20",
+    "out": "stock mug on-hand 20 reserved 0 free 20",
+    "calls": []
+   },
+   {
+    "in": "receive pen 40",
+    "out": "stock pen on-hand 40 reserved 0 free 40",
+    "calls": []
+   },
+   {
+    "in": "customer anna acc1",
+    "out": "customer anna account acc1",
+    "calls": []
+   },
+   {
+    "in": "order anna",
+    "out": "order o1 open",
+    "calls": []
+   },
+   {
+    "in": "add o1 pen 12",
+    "out": "order o1 pen 12 total 377",
+    "calls": []
+   },
+   {
+    "in": "add o1 mug 2",
+    "out": "order o1 mug 2 total 1377",
+    "calls": []
+   },
+   {
+    "in": "order anna",
+    "out": "order o2 open",
+    "calls": []
+   },
+   {
+    "in": "add o2 mug 3",
+    "out": "order o2 mug 3 total 1500",
+    "calls": []
+   },
+   {
+    "in": "pay o1",
+    "out": "paid o1 1377 r1",
+    "calls": [
+     "charge acc1 1377 -> r1"
+    ]
+   },
+   {
+    "in": "pay o2",
+    "out": "paid o2 1500 r2",
+    "calls": [
+     "charge acc1 1500 -> r2"
+    ]
+   },
+   {
+    "in": "ship o2",
+    "out": "shipped o2",
+    "calls": []
+   },
+   {
+    "in": "sales 1 1",
+    "out": "mug sold 5 back 0\npen sold 12 back 0\ncharged 2877\nrefunded 0\nnet 2877\ncredit given 0\ncredit used 0",
+    "calls": []
+   }
+  ]
+ },
+ {
+  "name": "commands refused because of the state",
+  "steps": [
+   {
+    "in": "product mug 500",
+    "out": "product mug price 500",
+    "calls": []
+   },
+   {
+    "in": "receive mug 10",
+    "out": "stock mug on-hand 10 reserved 0 free 10",
+    "calls": []
+   },
+   {
+    "in": "customer anna acc1",
+    "out": "customer anna account acc1",
+    "calls": []
+   },
+   {
+    "in": "order anna",
+    "out": "order o1 open",
+    "calls": []
+   },
+   {
+    "in": "add o1 mug 1",
+    "out": "order o1 mug 1 total 500",
+    "calls": []
+   },
+   {
+    "in": "ship o1",
+    "out": "error order is open",
+    "calls": []
+   },
+   {
+    "in": "pay o1",
+    "out": "paid o1 500 r1",
+    "calls": [
+     "charge acc1 500 -> r1"
+    ]
+   },
+   {
+    "in": "add o1 mug 1",
+    "out": "error order is paid",
+    "calls": []
+   },
+   {
+    "in": "ship o1",
+    "out": "shipped o1",
+    "calls": []
+   },
+   {
+    "in": "ship o1",
+    "out": "error order is shipped",
+    "calls": []
+   },
+   {
+    "in": "pay o1",
+    "out": "error order is shipped",
+    "calls": []
+   },
+   {
+    "in": "cancel o1",
+    "out": "error order is shipped",
+    "calls": []
+   },
+   {
+    "in": "remove o1 mug",
+    "out": "error order is shipped",
+    "calls": []
+   }
+  ]
+ },
+ {
+  "name": "unpaid orders expire and can be renewed",
+  "steps": [
+   {
+    "in": "product mug 500",
+    "out": "product mug price 500",
+    "calls": []
+   },
+   {
+    "in": "receive mug 10",
+    "out": "stock mug on-hand 10 reserved 0 free 10",
+    "calls": []
+   },
+   {
+    "in": "customer anna acc1",
+    "out": "customer anna account acc1",
+    "calls": []
+   },
+   {
+    "in": "order anna",
+    "out": "order o1 open",
+    "calls": []
+   },
+   {
+    "in": "add o1 mug 3",
+    "out": "order o1 mug 3 total 1500",
+    "calls": []
+   },
+   {
+    "in": "show o1",
+    "out": "order o1 anna open\nmug 3 at 500 = 1500\ngoods 1500\ndiscount 0\ntotal 1500\ndeadline day 8",
+    "calls": []
+   },
+   {
+    "in": "day 8",
+    "out": "day 8",
+    "calls": []
+   },
+   {
+    "in": "day 9",
+    "out": "day 9\nexpired o1",
+    "calls": []
+   },
+   {
+    "in": "stock mug",
+    "out": "stock mug on-hand 10 reserved 0 free 10",
+    "calls": []
+   },
+   {
+    "in": "show o1",
+    "out": "order o1 anna expired\nmug 3 at 500 = 1500\ngoods 1500\ndiscount 0\ntotal 1500",
+    "calls": []
+   },
+   {
+    "in": "add o1 mug 1",
+    "out": "error order is expired",
+    "calls": []
+   },
+   {
+    "in": "pay o1",
+    "out": "error order is expired",
+    "calls": []
+   },
+   {
+    "in": "renew o1",
+    "out": "order o1 open",
+    "calls": []
+   },
+   {
+    "in": "renew o1",
+    "out": "error order is open",
+    "calls": []
+   },
+   {
+    "in": "stock mug",
+    "out": "stock mug on-hand 10 reserved 3 free 7",
+    "calls": []
+   },
+   {
+    "in": "show o1",
+    "out": "order o1 anna open\nmug 3 at 500 = 1500\ngoods 1500\ndiscount 0\ntotal 1500\ndeadline day 16",
+    "calls": []
+   },
+   {
+    "in": "day 16",
+    "out": "day 16",
+    "calls": []
+   },
+   {
+    "in": "day 17",
+    "out": "day 17\nexpired o1",
+    "calls": []
+   },
+   {
+    "in": "renew o2",
+    "out": "error no such order",
+    "calls": []
+   },
+   {
+    "in": "order anna",
+    "out": "order o2 open",
+    "calls": []
+   },
+   {
+    "in": "add o2 mug 10",
+    "out": "order o2 mug 10 total 4750",
+    "calls": []
+   },
+   {
+    "in": "order anna",
+    "out": "order o3 open",
+    "calls": []
+   },
+   {
+    "in": "add o3 mug 1",
+    "out": "error only 0 free",
+    "calls": []
+   },
+   {
+    "in": "day 30",
+    "out": "day 30\nexpired o2\nexpired o3",
+    "calls": []
+   },
+   {
+    "in": "renew o2",
+    "out": "order o2 open",
+    "calls": []
+   },
+   {
+    "in": "show o2",
+    "out": "order o2 anna open\nmug 10 at 500 = 5000\ngoods 5000\ndiscount 250 bulk\ntotal 4750\ndeadline day 37",
+    "calls": []
+   },
+   {
+    "in": "renew o1",
+    "out": "error only 0 free",
+    "calls": []
+   }
+  ]
+ },
+ {
+  "name": "customer blocked after three declined payments",
+  "steps": [
+   {
+    "in": "product mug 500",
+    "out": "product mug price 500",
+    "calls": []
+   },
+   {
+    "in": "receive mug 10",
+    "out": "stock mug on-hand 10 reserved 0 free 10",
+    "calls": []
+   },
+   {
+    "in": "customer bob bad1",
+    "out": "customer bob account bad1",
+    "calls": []
+   },
+   {
+    "in": "order bob",
+    "out": "order o1 open",
+    "calls": []
+   },
+   {
+    "in": "add o1 mug 1",
+    "out": "order o1 mug 1 total 500",
+    "calls": []
+   },
+   {
+    "in": "pay o1",
+    "out": "error payment declined",
+    "calls": [
+     "charge bad1 500 -> declined"
+    ]
+   },
+   {
+    "in": "pay o1",
+    "out": "error payment declined",
+    "calls": [
+     "charge bad1 500 -> declined"
+    ]
+   },
+   {
+    "in": "pay o1",
+    "out": "error payment declined, customer blocked",
+    "calls": [
+     "charge bad1 500 -> declined"
+    ]
+   },
+   {
+    "in": "order bob",
+    "out": "error customer is blocked",
+    "calls": []
+   },
+   {
+    "in": "add o1 nosuch 1",
+    "out": "error customer is blocked",
+    "calls": []
+   },
+   {
+    "in": "account bob acc3",
+    "out": "customer bob account acc3 blocked",
+    "calls": []
+   },
+   {
+    "in": "add o9 mug 1",
+    "out": "error no such order",
+    "calls": []
+   },
+   {
+    "in": "pay o9",
+    "out": "error no such order",
+    "calls": []
+   },
+   {
+    "in": "unblock nobody",
+    "out": "error no such customer",
+    "calls": []
+   },
+   {
+    "in": "unblock bob",
+    "out": "customer bob unblocked",
+    "calls": []
+   },
+   {
+    "in": "unblock bob",
+    "out": "error customer is not blocked",
+    "calls": []
+   },
+   {
+    "in": "account bob acc2",
+    "out": "customer bob account acc2",
+    "calls": []
+   },
+   {
+    "in": "pay o1",
+    "out": "paid o1 500 r1",
+    "calls": [
+     "charge acc2 500 -> r1"
+    ]
+   },
+   {
+    "in": "order bob",
+    "out": "order o2 open",
+    "calls": []
+   }
+  ]
+ },
+ {
+  "name": "payment and refund retries, store credit",
+  "steps": [
+   {
+    "in": "product mug 500",
+    "out": "product mug price 500",
+    "calls": []
+   },
+   {
+    "in": "receive mug 10",
+    "out": "stock mug on-hand 10 reserved 0 free 10",
+    "calls": []
+   },
+   {
+    "in": "customer cy stuck1",
+    "out": "customer cy account stuck1",
+    "calls": []
+   },
+   {
+    "in": "order cy",
+    "out": "order o1 open",
+    "calls": []
+   },
+   {
+    "in": "add o1 mug 2",
+    "out": "order o1 mug 2 total 1000",
+    "calls": []
+   },
+   {
+    "in": "pay o1",
+    "out": "paid o1 1000 r1",
+    "calls": [
+     "charge stuck1 1000 -> r1"
+    ]
+   },
+   {
+    "in": "cancel o1",
+    "out": "cancelled o1 credited 1000",
+    "calls": [
+     "refund r1 1000 -> unavailable",
+     "refund r1 1000 -> unavailable",
+     "refund r1 1000 -> unavailable"
+    ]
+   },
+   {
+    "in": "credit cy",
+    "out": "credit cy 1000",
+    "calls": []
+   },
+   {
+    "in": "order cy",
+    "out": "order o2 open",
+    "calls": []
+   },
+   {
+    "in": "add o2 mug 2",
+    "out": "order o2 mug 2 total 1000",
+    "calls": []
+   },
+   {
+    "in": "pay o2",
+    "out": "paid o2 1000 credit 1000",
+    "calls": []
+   },
+   {
+    "in": "show o2",
+    "out": "order o2 cy paid\nmug 2 at 500 = 1000\ngoods 1000\ndiscount 0\ntotal 1000\npaid 1000 credit 1000 day 1",
+    "calls": []
+   },
+   {
+    "in": "credit cy",
+    "out": "credit cy 0",
+    "calls": []
+   },
+   {
+    "in": "stock mug",
+    "out": "stock mug on-hand 10 reserved 2 free 8",
+    "calls": []
+   },
+   {
+    "in": "cancel o2",
+    "out": "cancelled o2 credited 1000",
+    "calls": []
+   },
+   {
+    "in": "credit cy",
+    "out": "credit cy 1000",
+    "calls": []
+   }
+  ]
+ },
+ {
+  "name": "unavailable payment after three calls",
+  "steps": [
+   {
+    "in": "product mug 500",
+    "out": "product mug price 500",
+    "calls": []
+   },
+   {
+    "in": "receive mug 10",
+    "out": "stock mug on-hand 10 reserved 0 free 10",
+    "calls": []
+   },
+   {
+    "in": "customer dan down",
+    "out": "customer dan account down",
+    "calls": []
+   },
+   {
+    "in": "order dan",
+    "out": "order o1 open",
+    "calls": []
+   },
+   {
+    "in": "add o1 mug 1",
+    "out": "order o1 mug 1 total 500",
+    "calls": []
+   },
+   {
+    "in": "pay o1",
+    "out": "error payment unavailable",
+    "calls": [
+     "charge down 500 -> unavailable",
+     "charge down 500 -> unavailable",
+     "charge down 500 -> unavailable"
+    ]
+   },
+   {
+    "in": "show o1",
+    "out": "order o1 dan open\nmug 1 at 500 = 500\ngoods 500\ndiscount 0\ntotal 500\ndeadline day 8",
+    "calls": []
+   },
+   {
+    "in": "credit dan",
+    "out": "credit dan 0",
+    "calls": []
+   }
+  ]
+ },
+ {
+  "name": "credit covers part of a payment",
+  "steps": [
+   {
+    "in": "product mug 500",
+    "out": "product mug price 500",
+    "calls": []
+   },
+   {
+    "in": "receive mug 10",
+    "out": "stock mug on-hand 10 reserved 0 free 10",
+    "calls": []
+   },
+   {
+    "in": "customer fay stuck3",
+    "out": "customer fay account stuck3",
+    "calls": []
+   },
+   {
+    "in": "order fay",
+    "out": "order o1 open",
+    "calls": []
+   },
+   {
+    "in": "add o1 mug 2",
+    "out": "order o1 mug 2 total 1000",
+    "calls": []
+   },
+   {
+    "in": "pay o1",
+    "out": "paid o1 1000 r1",
+    "calls": [
+     "charge stuck3 1000 -> r1"
+    ]
+   },
+   {
+    "in": "cancel o1",
+    "out": "cancelled o1 credited 1000",
+    "calls": [
+     "refund r1 1000 -> unavailable",
+     "refund r1 1000 -> unavailable",
+     "refund r1 1000 -> unavailable"
+    ]
+   },
+   {
+    "in": "account fay acc1",
+    "out": "customer fay account acc1",
+    "calls": []
+   },
+   {
+    "in": "order fay",
+    "out": "order o2 open",
+    "calls": []
+   },
+   {
+    "in": "add o2 mug 3",
+    "out": "order o2 mug 3 total 1500",
+    "calls": []
+   },
+   {
+    "in": "pay o2",
+    "out": "paid o2 1500 r2 credit 1000",
+    "calls": [
+     "charge acc1 500 -> r2"
+    ]
+   },
+   {
+    "in": "show o2",
+    "out": "order o2 fay paid\nmug 3 at 500 = 1500\ngoods 1500\ndiscount 0\ntotal 1500\npaid 1500 r2 credit 1000 day 1",
+    "calls": []
+   },
+   {
+    "in": "cancel o2",
+    "out": "cancelled o2 refunded 500 credited 1000",
+    "calls": [
+     "refund r2 500 -> ok"
+    ]
+   },
+   {
+    "in": "credit fay",
+    "out": "credit fay 1000",
+    "calls": []
+   }
+  ]
+ },
+ {
+  "name": "order discount levels and the larger discount",
+  "steps": [
+   {
+    "in": "product p 1000",
+    "out": "product p price 1000",
+    "calls": []
+   },
+   {
+    "in": "product r 500",
+    "out": "product r price 500",
+    "calls": []
+   },
+   {
+    "in": "product s 4999",
+    "out": "product s price 4999",
+    "calls": []
+   },
+   {
+    "in": "receive p 40",
+    "out": "stock p on-hand 40 reserved 0 free 40",
+    "calls": []
+   },
+   {
+    "in": "receive r 10",
+    "out": "stock r on-hand 10 reserved 0 free 10",
+    "calls": []
+   },
+   {
+    "in": "receive s 1",
+    "out": "stock s on-hand 1 reserved 0 free 1",
+    "calls": []
+   },
+   {
+    "in": "customer c acc1",
+    "out": "customer c account acc1",
+    "calls": []
+   },
+   {
+    "in": "order c",
+    "out": "order o1 open",
+    "calls": []
+   },
+   {
+    "in": "add o1 p 5",
+    "out": "order o1 p 5 total 4750",
+    "calls": []
+   },
+   {
+    "in": "show o1",
+    "out": "order o1 c open\np 5 at 1000 = 5000\ngoods 5000\ndiscount 250 order\ntotal 4750\ndeadline day 8",
+    "calls": []
+   },
+   {
+    "in": "order c",
+    "out": "order o2 open",
+    "calls": []
+   },
+   {
+    "in": "add o2 p 10",
+    "out": "order o2 p 10 total 9000",
+    "calls": []
+   },
+   {
+    "in": "order c",
+    "out": "order o3 open",
+    "calls": []
+   },
+   {
+    "in": "add o3 r 10",
+    "out": "order o3 r 10 total 4750",
+    "calls": []
+   },
+   {
+    "in": "show o3",
+    "out": "order o3 c open\nr 10 at 500 = 5000\ngoods 5000\ndiscount 250 bulk\ntotal 4750\ndeadline day 8",
+    "calls": []
+   },
+   {
+    "in": "order c",
+    "out": "order o4 open",
+    "calls": []
+   },
+   {
+    "in": "add o4 s 1",
+    "out": "order o4 s 1 total 4999",
+    "calls": []
+   },
+   {
+    "in": "show o4",
+    "out": "order o4 c open\ns 1 at 4999 = 4999\ngoods 4999\ndiscount 0\ntotal 4999\ndeadline day 8",
+    "calls": []
+   },
+   {
+    "in": "pay o1",
+    "out": "paid o1 4750 r1",
+    "calls": [
+     "charge acc1 4750 -> r1"
+    ]
+   },
+   {
+    "in": "pay o2",
+    "out": "paid o2 9000 r2",
+    "calls": [
+     "charge acc1 9000 -> r2"
+    ]
+   },
+   {
+    "in": "pay o3",
+    "out": "paid o3 4750 r3",
+    "calls": [
+     "charge acc1 4750 -> r3"
+    ]
+   },
+   {
+    "in": "show o2",
+    "out": "order o2 c paid\np 10 at 1000 = 10000\ngoods 10000\ndiscount 1000 order\ntotal 9000\npaid 9000 r2 day 1",
+    "calls": []
+   },
+   {
+    "in": "sales 1 1",
+    "out": "p sold 15 back 0\nr sold 10 back 0\ncharged 18500\nrefunded 0\nnet 18500\ncredit given 0\ncredit used 0",
+    "calls": []
+   }
+  ]
+ },
+ {
+  "name": "returns of shipped orders",
+  "steps": [
+   {
+    "in": "product p 1000",
+    "out": "product p price 1000",
+    "calls": []
+   },
+   {
+    "in": "receive p 20",
+    "out": "stock p on-hand 20 reserved 0 free 20",
+    "calls": []
+   },
+   {
+    "in": "customer c acc1",
+    "out": "customer c account acc1",
+    "calls": []
+   },
+   {
+    "in": "order c",
+    "out": "order o1 open",
+    "calls": []
+   },
+   {
+    "in": "add o1 p 10",
+    "out": "order o1 p 10 total 9000",
+    "calls": []
+   },
+   {
+    "in": "pay o1",
+    "out": "paid o1 9000 r1",
+    "calls": [
+     "charge acc1 9000 -> r1"
+    ]
+   },
+   {
+    "in": "ship o1",
+    "out": "shipped o1",
+    "calls": []
+   },
+   {
+    "in": "return o1 p 3",
+    "out": "returned o1 p 3 refunded 2350",
+    "calls": [
+     "refund r1 2350 -> ok"
+    ]
+   },
+   {
+    "in": "show o1",
+    "out": "order o1 c shipped\np 10 at 1000 = 10000 returned 3\ngoods 10000\ndiscount 1000 order\ntotal 9000\npaid 9000 r1 day 1\ngiven back 2350",
+    "calls": []
+   },
+   {
+    "in": "return o1 p 8",
+    "out": "error only 7 left to return",
+    "calls": []
+   },
+   {
+    "in": "return o1 p 7",
+    "out": "returned o1 p 7 refunded 6650",
+    "calls": [
+     "refund r1 6650 -> ok"
+    ]
+   },
+   {
+    "in": "show o1",
+    "out": "order o1 c returned\np 10 at 1000 = 10000 returned 10\ngoods 10000\ndiscount 1000 order\ntotal 9000\npaid 9000 r1 day 1\ngiven back 9000",
+    "calls": []
+   },
+   {
+    "in": "return o1 p 1",
+    "out": "error order is returned",
+    "calls": []
+   },
+   {
+    "in": "order c",
+    "out": "order o2 open",
+    "calls": []
+   },
+   {
+    "in": "add o2 p 2",
+    "out": "order o2 p 2 total 2000",
+    "calls": []
+   },
+   {
+    "in": "pay o2",
+    "out": "paid o2 2000 r2",
+    "calls": [
+     "charge acc1 2000 -> r2"
+    ]
+   },
+   {
+    "in": "ship o2",
+    "out": "shipped o2",
+    "calls": []
+   },
+   {
+    "in": "day 15",
+    "out": "day 15",
+    "calls": []
+   },
+   {
+    "in": "customer d stuck9",
+    "out": "customer d account stuck9",
+    "calls": []
+   },
+   {
+    "in": "order d",
+    "out": "order o3 open",
+    "calls": []
+   },
+   {
+    "in": "add o3 p 1",
+    "out": "order o3 p 1 total 1000",
+    "calls": []
+   },
+   {
+    "in": "pay o3",
+    "out": "paid o3 1000 r3",
+    "calls": [
+     "charge stuck9 1000 -> r3"
+    ]
+   },
+   {
+    "in": "ship o3",
+    "out": "shipped o3",
+    "calls": []
+   },
+   {
+    "in": "return o3 p 1",
+    "out": "returned o3 p 1 credited 1000",
+    "calls": [
+     "refund r3 1000 -> unavailable",
+     "refund r3 1000 -> unavailable",
+     "refund r3 1000 -> unavailable"
+    ]
+   },
+   {
+    "in": "show o3",
+    "out": "order o3 d returned\np 1 at 1000 = 1000 returned 1\ngoods 1000\ndiscount 0\ntotal 1000\npaid 1000 r3 day 15\ngiven back 1000",
+    "calls": []
+   },
+   {
+    "in": "return o2 p 1",
+    "out": "returned o2 p 1 refunded 1000",
+    "calls": [
+     "refund r2 1000 -> ok"
+    ]
+   },
+   {
+    "in": "sales 1 15",
+    "out": "p sold 13 back 12\ncharged 12000\nrefunded 10000\nnet 2000\ncredit given 1000\ncredit used 0",
+    "calls": []
+   },
+   {
+    "in": "day 16",
+    "out": "day 16",
+    "calls": []
+   },
+   {
+    "in": "return o2 p 1",
+    "out": "error return period is over",
+    "calls": []
+   },
+   {
+    "in": "account d acc2",
+    "out": "customer d account acc2",
+    "calls": []
+   },
+   {
+    "in": "credit d",
+    "out": "credit d 1000",
+    "calls": []
+   },
+   {
+    "in": "order d",
+    "out": "order o4 open",
+    "calls": []
+   },
+   {
+    "in": "add o4 p 2",
+    "out": "order o4 p 2 total 2000",
+    "calls": []
+   },
+   {
+    "in": "pay o4",
+    "out": "paid o4 2000 r4 credit 1000",
+    "calls": [
+     "charge acc2 1000 -> r4"
+    ]
+   },
+   {
+    "in": "ship o4",
+    "out": "shipped o4",
+    "calls": []
+   },
+   {
+    "in": "return o4 p 2",
+    "out": "returned o4 p 2 refunded 1000 credited 1000",
+    "calls": [
+     "refund r4 1000 -> ok"
+    ]
+   },
+   {
+    "in": "credit d",
+    "out": "credit d 1000",
+    "calls": []
+   },
+   {
+    "in": "stock p",
+    "out": "stock p on-hand 19 reserved 0 free 19",
+    "calls": []
+   }
+  ]
+ },
+ {
+  "name": "sales by customer and open cancels",
+  "steps": [
+   {
+    "in": "product p 1000",
+    "out": "product p price 1000",
+    "calls": []
+   },
+   {
+    "in": "receive p 20",
+    "out": "stock p on-hand 20 reserved 0 free 20",
+    "calls": []
+   },
+   {
+    "in": "customer c acc1",
+    "out": "customer c account acc1",
+    "calls": []
+   },
+   {
+    "in": "customer d acc2",
+    "out": "customer d account acc2",
+    "calls": []
+   },
+   {
+    "in": "order c",
+    "out": "order o1 open",
+    "calls": []
+   },
+   {
+    "in": "add o1 p 2",
+    "out": "order o1 p 2 total 2000",
+    "calls": []
+   },
+   {
+    "in": "order c",
+    "out": "order o2 open",
+    "calls": []
+   },
+   {
+    "in": "add o2 p 3",
+    "out": "order o2 p 3 total 3000",
+    "calls": []
+   },
+   {
+    "in": "pay o1",
+    "out": "paid o1 2000 r1",
+    "calls": [
+     "charge acc1 2000 -> r1"
+    ]
+   },
+   {
+    "in": "cancel o2",
+    "out": "cancelled o2",
+    "calls": []
+   },
+   {
+    "in": "order d",
+    "out": "order o3 open",
+    "calls": []
+   },
+   {
+    "in": "add o3 p 1",
+    "out": "order o3 p 1 total 1000",
+    "calls": []
+   },
+   {
+    "in": "day 2",
+    "out": "day 2",
+    "calls": []
+   },
+   {
+    "in": "pay o3",
+    "out": "paid o3 1000 r2",
+    "calls": [
+     "charge acc2 1000 -> r2"
+    ]
+   },
+   {
+    "in": "cancel o1",
+    "out": "cancelled o1 refunded 2000",
+    "calls": [
+     "refund r1 2000 -> ok"
+    ]
+   },
+   {
+    "in": "sales 1 2",
+    "out": "p sold 3 back 2\ncharged 3000\nrefunded 2000\nnet 1000\ncredit given 0\ncredit used 0",
+    "calls": []
+   },
+   {
+    "in": "sales 1 2 c",
+    "out": "p sold 2 back 2\ncharged 2000\nrefunded 2000\nnet 0\ncredit given 0\ncredit used 0",
+    "calls": []
+   },
+   {
+    "in": "sales 1 1 d",
+    "out": "charged 0\nrefunded 0\nnet 0\ncredit given 0\ncredit used 0",
+    "calls": []
+   },
+   {
+    "in": "sales 1 2 d",
+    "out": "p sold 1 back 0\ncharged 1000\nrefunded 0\nnet 1000\ncredit given 0\ncredit used 0",
+    "calls": []
+   },
+   {
+    "in": "sales 2 1",
+    "out": "error bad range",
+    "calls": []
+   },
+   {
+    "in": "sales 1 2 nobody",
+    "out": "error no such customer",
+    "calls": []
+   },
+   {
+    "in": "sales 1",
+    "out": "error usage",
+    "calls": []
+   },
+   {
+    "in": "sales 1 2 c d",
+    "out": "error usage",
+    "calls": []
+   },
+   {
+    "in": "sales x 2",
+    "out": "error bad number",
+    "calls": []
+   }
+  ]
+ }
+]

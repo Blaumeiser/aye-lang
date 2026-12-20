@@ -22,13 +22,31 @@ NAMES = {"E0201": "unknown-name", "E0202": "unknown-member", "E0203": "duplicate
 EXPLAIN = {
     "distinct": "type UserId = distinct Int   a type of its own; UserId.from(7) builds a value, id.value() gives the Int back",
     "regex": 're"^[a-z]+$"   a regular expression; used as text.matches(re"..") and text.find_all(re"..")',
-    "timing": "Timing   results that depend on time; implied by every capability except State, so write it only where no other is listed",
+    "timing": "Timing   results that depend on time; every capability except State includes it, so a function that uses Db or Payments may call task.retry and task.sleep; write Timing only when no such capability is listed",
     "state": "State   use of cells and channels; needs no grant",
     "duration": "100ms, 2s, 5m, 1h, 1d   a length of time",
     "sql": 'sql"select * from t where id = ${id}"   a query; ${..} becomes a parameter',
     "row": "Row   a record of plain fields, or one plain value, that a database row can be read into",
     "fails": "assert f() fails E.Variant(x)   what follows `fails` is a pattern: x binds a new name",
+    "loop": "for x in items { .. }   while n > 0 { .. }   loops; break leaves the loop, continue goes to the next round",
 }
+for _w in ("while", "for", "break", "continue"): EXPLAIN[_w] = EXPLAIN["loop"]
+
+
+def rank(rows, words):
+    """Search hits, best first: a name that is the word, then a name that contains it as a word, then any text that does.
+    Text that has the word only inside a longer word, as "min" in "Timing", is not a hit."""
+    import re
+    scored = []
+    for i, (n, t) in enumerate(rows):
+        parts = re.split(r"[.:]", n.lower())
+        score = 0
+        for w in words:
+            if parts[-1] == w: score += 3
+            elif w in parts or any(w in p.split("_") for p in parts): score += 2
+            elif re.search(rf"(?<![a-z0-9_]){re.escape(w)}(?![a-z0-9_])", t.lower()): score += 1
+        if score: scored.append((-score, i, t))
+    return [t for _, _, t in sorted(scored)]
 
 
 class Library:
@@ -145,7 +163,7 @@ def main(argv):
         words = " ".join(rest).lower().replace("std.", "").split()
         rows = [(n, t) for n, t in Library().entries()]
         hit = [t for n, t in rows if words and (n.lower() == words[0] or n.lower().startswith(words[0] + ".") or n.lower().endswith("." + words[0]))] if cmd == "show" else \
-            [t for n, t in rows if words and any(w in t.lower() for w in words)]
+            rank(rows, words)
         hit = [EXPLAIN[w] for w in words if w in EXPLAIN] + hit
         print("\n".join(hit) or f"nothing found for {' '.join(rest)!r}")
         log["hits"] = len(hit)

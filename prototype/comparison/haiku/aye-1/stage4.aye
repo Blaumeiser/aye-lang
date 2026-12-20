@@ -1,0 +1,561 @@
+module shop.office
+
+const COMMANDS: List<Str> = [
+  "day", "product", "receive", "stock", "customer", "account", "order",
+  "add", "remove", "pay", "ship", "cancel", "show", "sales", "renew",
+  "unblock", "credit",
+]
+
+const MAX_NUMBER: Int = 1_000_000
+const UNPAID_DAYS: Int = 7
+const BLOCK_AFTER_DECLINES: Int = 3
+const PAYMENT_ATTEMPTS: Int = 3
+const BULK_UNITS: Int = 10
+const BULK_DISCOUNT_PERCENT: Int = 5
+const LARGE_ORDER_GOODS: Int = 10_000
+const LARGE_ORDER_PERCENT: Int = 10
+const MEDIUM_ORDER_GOODS: Int = 5_000
+const MEDIUM_ORDER_PERCENT: Int = 5
+
+pub enum ChargeError { Declined, Unavailable }
+
+pub enum RefundError { Unavailable }
+
+/// The outside payment system. `charge` gives the reference.
+pub capability Payments {
+  fn charge(account: Str, cents: Int) -> Str ! ChargeError
+  fn refund(reference: Str, cents: Int) ! RefundError
+}
+
+/// Products, customers and orders are kept in the order in which they were created.
+pub record Shop {
+  day: Int,
+  products: Map<Str, Product>,
+  customers: Map<Str, Customer>,
+  orders: Map<Str, Order>,
+}
+
+pub record Product { sku: Str, price: Int, on_hand: Int }
+
+/// `declines` counts the declined payments in a row; the customer is blocked from `BLOCK_AFTER_DECLINES`.
+/// `credit` is the store credit in cents.
+pub record Customer { name: Str, account: Str, declines: Int, credit: Int }
+
+/// Lines are kept by sku, in the order in which they were added.
+/// `last_change` is the day of the last change that counts for the deadline of an open order.
+pub record Order { id: Str, customer: Str, state: OrderState, lines: Map<Str, Line>, last_change: Int }
+
+pub record Line { sku: Str, units: Int, price: Int }
+
+pub enum OrderState {
+  Open,
+  Paid(payment: Payment),
+  Shipped(payment: Payment),
+  Cancelled(payment: Payment?),
+  Expired,
+}
+
+/// `reference` is none when the store credit covered the whole total. `credit` is the store credit used.
+pub record Payment { total: Int, reference: Str?, credit: Int, day: Int }
+
+record Settlement { refunded: Int, credited: Int }
+
+/// `bulk_part` and `order_part` are the parts of `discount` that were given; at most one is not 0.
+record Amounts { goods: Int, bulk_part: Int, order_part: Int, discount: Int, total: Int }
+
+enum Refusal {
+  UnknownCommand,
+  Usage,
+  BadNumber,
+  DayInPast,
+  ProductExists,
+  CustomerExists,
+  NoSuchProduct,
+  NoSuchCustomer,
+  NoSuchOrder,
+  NoSuchLine,
+  OrderIs(state: OrderState),
+  OnlyFree(units: Int),
+  NoLines,
+  CustomerBlocked,
+  CustomerNotBlocked,
+  PaymentUnavailable,
+  BadRange,
+}
+
+type Outcome = { shop: Shop, reply: Str }
+
+pub fn new_shop() -> Shop { Shop(day: 1, products: {}, customers: {}, orders: {}) }
+
+/// Runs one command. Gives the new state and the reply.
+pub fn execute(shop: Shop, line: Str) -> { shop: Shop, reply: Str } uses Payments {
+  run(shop, words: line.split(" ")) else refusal {
+    { shop: shop, reply: "error ${message_for(refusal)}" }
+  }
+}
+
+fn run(shop: Shop, words: List<Str>) -> Outcome ! Refusal uses Payments {
+  match words {
+    ["day", day] => set_day(shop, day: parse_number(day)?)?,
+    ["product", sku, price] => create_product(shop, sku: sku, price: parse_number(price)?)?,
+    ["receive", sku, units] => receive(shop, sku: sku, units: parse_number(units)?)?,
+    ["stock", sku] => {
+      let product = find_product(shop, sku: sku)?
+      unchanged(shop, reply: stock_report(shop, product: product))
+    }
+    ["customer", name, account] => register_customer(shop, name: name, account: account)?,
+    ["account", name, account] => change_account(shop, name: name, account: account)?,
+    ["order", customer] => create_order(shop, customer: customer)?,
+    ["add", id, sku, units] => add_units(shop, id: id, sku: sku, units: parse_number(units)?)?,
+    ["remove", id, sku] => remove_line(shop, id: id, sku: sku)?,
+    ["pay", id] => pay(shop, id: id)?,
+    ["ship", id] => ship(shop, id: id)?,
+    ["cancel", id] => cancel(shop, id: id)?,
+    ["show", id] => unchanged(shop, reply: order_report(find_order(shop, id: id)?)),
+    ["sales", from, to] => {
+      let reply = sales_report(shop, from: parse_number(from)?, to: parse_number(to)?)?
+      unchanged(shop, reply: reply)
+    }
+    ["renew", id] => renew(shop, id: id)?,
+    ["unblock", name] => unblock(shop, name: name)?,
+    ["credit", name] => credit_report(shop, name: name)?,
+    [name, ..] if COMMANDS.contains(name) => fail Refusal.Usage,
+    _ => fail Refusal.UnknownCommand,
+  }
+}
+
+fn unchanged(shop: Shop, reply: Str) -> Outcome { { shop: shop, reply: reply } }
+
+fn parse_number(word: Str) -> Int ! Refusal {
+  if !word.matches(re"^[0-9]{1,7}$") { fail Refusal.BadNumber }
+  let number = int.parse(word) else _ { fail Refusal.BadNumber }
+  if number < 1 || number > MAX_NUMBER { fail Refusal.BadNumber }
+  number
+}
+examples {
+  parse_number("0000012")? == 12
+  parse_number("1000000")? == 1_000_000
+  parse_number("1000001") fails Refusal.BadNumber
+  parse_number("00000012") fails Refusal.BadNumber
+  parse_number("0") fails Refusal.BadNumber
+  parse_number("+5") fails Refusal.BadNumber
+  parse_number("") fails Refusal.BadNumber
+}
+
+fn set_day(shop: Shop, day: Int) -> Outcome ! Refusal {
+  if day < shop.day { fail Refusal.DayInPast }
+  var orders = shop.orders
+  var report = ["day ${day}"]
+  for order in shop.orders.values() {
+    if is_overdue(order, day: day) {
+      orders.insert(order.id, value: Order(..order, state: OrderState.Expired))
+      report.push("expired ${order.id}")
+    }
+  }
+  { shop: Shop(..shop, day: day, orders: orders), reply: report.join("\n") }
+}
+
+/// An open order expires on the first day after its deadline.
+fn is_overdue(order: Order, day: Int) -> Bool {
+  order.state == OrderState.Open && day > deadline_of(order)
+}
+
+fn deadline_of(order: Order) -> Int { order.last_change + UNPAID_DAYS }
+
+fn create_product(shop: Shop, sku: Str, price: Int) -> Outcome ! Refusal {
+  if shop.products.has(sku) { fail Refusal.ProductExists }
+  let product = Product(sku: sku, price: price, on_hand: 0)
+  { shop: with_product(shop, product: product), reply: "product ${sku} price ${price}" }
+}
+
+fn receive(shop: Shop, sku: Str, units: Int) -> Outcome ! Refusal {
+  let product = find_product(shop, sku: sku)?
+  let stocked = Product(..product, on_hand: product.on_hand + units)
+  { shop: with_product(shop, product: stocked), reply: stock_report(shop, product: stocked) }
+}
+
+fn register_customer(shop: Shop, name: Str, account: Str) -> Outcome ! Refusal {
+  if shop.customers.has(name) { fail Refusal.CustomerExists }
+  save_customer(shop, customer: Customer(name: name, account: account, declines: 0, credit: 0))
+}
+
+fn change_account(shop: Shop, name: Str, account: Str) -> Outcome ! Refusal {
+  let customer = find_customer(shop, name: name)?
+  save_customer(shop, customer: Customer(..customer, account: account))
+}
+
+fn save_customer(shop: Shop, customer: Customer) -> Outcome {
+  let suffix = if is_blocked(customer) { " blocked" } else { "" }
+  {
+    shop: with_customer(shop, customer: customer),
+    reply: "customer ${customer.name} account ${customer.account}${suffix}",
+  }
+}
+
+fn unblock(shop: Shop, name: Str) -> Outcome ! Refusal {
+  let customer = find_customer(shop, name: name)?
+  if !is_blocked(customer) { fail Refusal.CustomerNotBlocked }
+  {
+    shop: with_customer(shop, customer: Customer(..customer, declines: 0)),
+    reply: "customer ${name} unblocked",
+  }
+}
+
+fn create_order(shop: Shop, customer: Str) -> Outcome ! Refusal {
+  let owner = find_customer(shop, name: customer)?
+  if is_blocked(owner) { fail Refusal.CustomerBlocked }
+  let id = "o${shop.orders.len() + 1}"
+  let order = Order(id: id, customer: owner.name, state: OrderState.Open, lines: {}, last_change: shop.day)
+  { shop: with_order(shop, order: order), reply: "order ${id} open" }
+}
+
+fn add_units(shop: Shop, id: Str, sku: Str, units: Int) -> Outcome ! Refusal {
+  let order = find_order(shop, id: id)?
+  require_unblocked(shop, order: order)?
+  let product = find_product(shop, sku: sku)?
+  require_open(order)?
+  let free = free_units(shop, product: product)
+  if units > free { fail Refusal.OnlyFree(free) }
+  let line = Line(sku: sku, units: units_of(order, sku: sku) + units, price: product.price)
+  let changed = Order(..order, lines: order.lines.with_entry(sku, value: line), last_change: shop.day)
+  {
+    shop: with_order(shop, order: changed),
+    reply: "order ${id} ${sku} ${line.units} total ${amounts_of(changed).total}",
+  }
+}
+
+fn remove_line(shop: Shop, id: Str, sku: Str) -> Outcome ! Refusal {
+  let order = find_order(shop, id: id)?
+  require_open(order)?
+  if !order.lines.has(sku) { fail Refusal.NoSuchLine }
+  let changed = Order(..order, lines: order.lines.without(sku), last_change: shop.day)
+  {
+    shop: with_order(shop, order: changed),
+    reply: "order ${id} total ${amounts_of(changed).total}",
+  }
+}
+
+fn renew(shop: Shop, id: Str) -> Outcome ! Refusal {
+  let order = find_order(shop, id: id)?
+  require_unblocked(shop, order: order)?
+  if order.state != OrderState.Expired { fail Refusal.OrderIs(order.state) }
+  for line in order.lines.values() {
+    let free = free_units(shop, product: find_product(shop, sku: line.sku)?)
+    if line.units > free { fail Refusal.OnlyFree(free) }
+  }
+  let renewed = Order(..order, state: OrderState.Open, last_change: shop.day)
+  { shop: with_order(shop, order: renewed), reply: "order ${id} open" }
+}
+
+fn pay(shop: Shop, id: Str) -> Outcome ! Refusal uses Payments {
+  let order = find_order(shop, id: id)?
+  require_unblocked(shop, order: order)?
+  require_open(order)?
+  if order.lines.is_empty() { fail Refusal.NoLines }
+  let customer = find_customer(shop, name: order.customer)?
+  let total = amounts_of(order).total
+  let credit_used = if customer.credit < total { customer.credit } else { total }
+  let charged = total - credit_used
+  var reference: Str? = none
+  if charged > 0 {
+    reference = charge_retrying(customer.account, cents: charged, attempts_left: PAYMENT_ATTEMPTS) else e {
+      match e {
+        ChargeError.Declined => return record_decline(shop, customer: customer),
+        ChargeError.Unavailable => fail Refusal.PaymentUnavailable,
+      }
+    }
+  }
+  let payment = Payment(total: total, reference: reference, credit: credit_used, day: shop.day)
+  let paid = Order(..order, state: OrderState.Paid(payment))
+  let spent = Customer(..customer, credit: customer.credit - credit_used, declines: 0)
+  {
+    shop: with_customer(with_order(shop, order: paid), customer: spent),
+    reply: "paid ${id} ${payment_text(payment)}",
+  }
+}
+
+/// Charges the account. The payment system is called again at once when it is unavailable.
+fn charge_retrying(account: Str, cents: Int, attempts_left: Int) -> Str ! ChargeError uses Payments {
+  Payments.charge(account, cents: cents) else e {
+    if e == ChargeError.Unavailable && attempts_left > 1 {
+      return charge_retrying(account, cents: cents, attempts_left: attempts_left - 1)?
+    }
+    fail e
+  }
+}
+
+/// Refunds on the reference. Gives whether the money came back.
+fn refund_retrying(reference: Str, cents: Int, attempts_left: Int) -> Bool uses Payments {
+  Payments.refund(reference, cents: cents) else _ {
+    return attempts_left > 1 && refund_retrying(reference, cents: cents, attempts_left: attempts_left - 1)
+  }
+  true
+}
+
+/// Gives back a paid order: the charged part on its reference, or else as store credit.
+fn settle(payment: Payment) -> Settlement uses Payments {
+  if let reference = payment.reference {
+    let charged = payment.total - payment.credit
+    if refund_retrying(reference, cents: charged, attempts_left: PAYMENT_ATTEMPTS) {
+      return Settlement(refunded: charged, credited: payment.credit)
+    }
+  }
+  Settlement(refunded: 0, credited: payment.total)
+}
+
+/// The money of a payment as the `paid` lines show it: the total, then the reference if money was charged, then the store credit used.
+fn payment_text(payment: Payment) -> Str {
+  var parts = ["${payment.total}"]
+  if let reference = payment.reference { parts.push(reference) }
+  if payment.credit > 0 { parts.push("credit ${payment.credit}") }
+  parts.join(" ")
+}
+
+fn credit_report(shop: Shop, name: Str) -> Outcome ! Refusal {
+  let customer = find_customer(shop, name: name)?
+  unchanged(shop, reply: "credit ${name} ${customer.credit}")
+}
+
+/// A declined charge is kept: it counts against the customer, and the order stays open.
+fn record_decline(shop: Shop, customer: Customer) -> Outcome {
+  let declined = Customer(..customer, declines: customer.declines + 1)
+  let reply = if is_blocked(declined) {
+    "error payment declined, customer blocked"
+  } else {
+    "error payment declined"
+  }
+  { shop: with_customer(shop, customer: declined), reply: reply }
+}
+
+fn ship(shop: Shop, id: Str) -> Outcome ! Refusal {
+  let order = find_order(shop, id: id)?
+  let payment = match order.state {
+    OrderState.Paid(payment) => payment,
+    _ => fail Refusal.OrderIs(order.state),
+  }
+  var products = shop.products
+  for line in order.lines.values() {
+    let product = find_product(shop, sku: line.sku)?
+    products.insert(line.sku, value: Product(..product, on_hand: product.on_hand - line.units))
+  }
+  let shipped = Order(..order, state: OrderState.Shipped(payment))
+  { shop: with_order(Shop(..shop, products: products), order: shipped), reply: "shipped ${id}" }
+}
+
+fn cancel(shop: Shop, id: Str) -> Outcome ! Refusal uses Payments {
+  let order = find_order(shop, id: id)?
+  match order.state {
+    OrderState.Open => {
+      let cancelled = Order(..order, state: OrderState.Cancelled(none))
+      { shop: with_order(shop, order: cancelled), reply: "cancelled ${id}" }
+    }
+    OrderState.Paid(payment) => {
+      let settled = settle(payment)
+      let cancelled = Order(..order, state: OrderState.Cancelled(payment))
+      let customer = find_customer(shop, name: order.customer)?
+      let credited = Customer(..customer, credit: customer.credit + settled.credited)
+      var parts = ["cancelled ${id}"]
+      if settled.refunded > 0 { parts.push("refunded ${settled.refunded}") }
+      if settled.credited > 0 { parts.push("credited ${settled.credited}") }
+      {
+        shop: with_customer(with_order(shop, order: cancelled), customer: credited),
+        reply: parts.join(" "),
+      }
+    }
+    OrderState.Shipped(_) | OrderState.Cancelled(_) | OrderState.Expired => fail Refusal.OrderIs(order.state),
+  }
+}
+
+fn stock_report(shop: Shop, product: Product) -> Str {
+  let reserved = reserved_units(shop, sku: product.sku)
+  let free = free_units(shop, product: product)
+  "stock ${product.sku} on-hand ${product.on_hand} reserved ${reserved} free ${free}"
+}
+
+fn order_report(order: Order) -> Str {
+  var report = ["order ${order.id} ${order.customer} ${state_name(order.state)}"]
+  for line in order.lines.values() {
+    report.push("${line.sku} ${line.units} at ${line.price} = ${value_of(line)}")
+  }
+  let amounts = amounts_of(order)
+  report.push("goods ${amounts.goods}")
+  report.push(discount_line(amounts))
+  report.push("total ${amounts.total}")
+  if let payment = payment_of(order.state) {
+    report.push("paid ${payment_text(payment)} day ${payment.day}")
+  }
+  if order.state == OrderState.Open {
+    report.push("deadline day ${deadline_of(order)}")
+  }
+  report.join("\n")
+}
+
+fn discount_line(amounts: Amounts) -> Str {
+  if amounts.order_part > 0 {
+    "discount ${amounts.discount} order"
+  } else if amounts.bulk_part > 0 {
+    "discount ${amounts.discount} bulk"
+  } else {
+    "discount 0"
+  }
+}
+
+fn sales_report(shop: Shop, from: Int, to: Int) -> Str ! Refusal {
+  if from > to { fail Refusal.BadRange }
+  let sales = shop.orders.values().filter(order => is_sale_between(order, from: from, to: to))
+  var report: List<Str> = []
+  for product in shop.products.values() {
+    let units = sales.map(order => units_of(order, sku: product.sku)).sum()
+    if units > 0 { report.push("${product.sku} ${units} ${units * product.price}") }
+  }
+  let amounts = sales.map(order => amounts_of(order))
+  report.push("orders ${sales.len()}")
+  report.push("goods ${amounts.map(it => it.goods).sum()}")
+  report.push("bulk-discount ${amounts.map(it => it.bulk_part).sum()}")
+  report.push("order-discount ${amounts.map(it => it.order_part).sum()}")
+  report.push("total ${amounts.map(it => it.total).sum()}")
+  report.join("\n")
+}
+
+fn find_product(shop: Shop, sku: Str) -> Product ! Refusal {
+  shop.products.get(sku) else { fail Refusal.NoSuchProduct }
+}
+
+fn find_customer(shop: Shop, name: Str) -> Customer ! Refusal {
+  shop.customers.get(name) else { fail Refusal.NoSuchCustomer }
+}
+
+fn find_order(shop: Shop, id: Str) -> Order ! Refusal {
+  shop.orders.get(id) else { fail Refusal.NoSuchOrder }
+}
+
+fn with_product(shop: Shop, product: Product) -> Shop {
+  Shop(..shop, products: shop.products.with_entry(product.sku, value: product))
+}
+
+fn with_customer(shop: Shop, customer: Customer) -> Shop {
+  Shop(..shop, customers: shop.customers.with_entry(customer.name, value: customer))
+}
+
+fn with_order(shop: Shop, order: Order) -> Shop {
+  Shop(..shop, orders: shop.orders.with_entry(order.id, value: order))
+}
+
+fn reserved_units(shop: Shop, sku: Str) -> Int {
+  shop.orders.values()
+    .filter(order => reserves_stock(order.state))
+    .map(order => units_of(order, sku: sku))
+    .sum()
+}
+
+fn free_units(shop: Shop, product: Product) -> Int {
+  product.on_hand - reserved_units(shop, sku: product.sku)
+}
+
+fn is_blocked(customer: Customer) -> Bool { customer.declines >= BLOCK_AFTER_DECLINES }
+
+fn require_unblocked(shop: Shop, order: Order) ! Refusal {
+  if is_blocked(find_customer(shop, name: order.customer)?) { fail Refusal.CustomerBlocked }
+}
+
+fn require_open(order: Order) ! Refusal {
+  if order.state != OrderState.Open { fail Refusal.OrderIs(order.state) }
+}
+
+fn units_of(order: Order, sku: Str) -> Int {
+  if let line = order.lines.get(sku) { line.units } else { 0 }
+}
+
+fn is_sale_between(order: Order, from: Int, to: Int) -> Bool {
+  match order.state {
+    OrderState.Paid(payment) | OrderState.Shipped(payment) =>
+      payment.day >= from && payment.day <= to,
+    OrderState.Open | OrderState.Cancelled(_) | OrderState.Expired => false,
+  }
+}
+
+fn amounts_of(order: Order) -> Amounts {
+  let lines = order.lines.values()
+  let goods = lines.map(line => value_of(line)).sum()
+  let bulk_total = lines.map(line => bulk_discount(line)).sum()
+  let order_total = order_discount(goods)
+  // The customer gets only the larger of the two discounts; a tie counts as bulk.
+  let bulk_part = if bulk_total >= order_total { bulk_total } else { 0 }
+  let order_part = if order_total > bulk_total { order_total } else { 0 }
+  let discount = bulk_part + order_part
+  Amounts(goods: goods, bulk_part: bulk_part, order_part: order_part, discount: discount, total: goods - discount)
+}
+
+/// The order discount that goods of this value would get, before the choice with the bulk discount.
+fn order_discount(goods: Int) -> Int {
+  if goods >= LARGE_ORDER_GOODS {
+    percent_of(goods, percent: LARGE_ORDER_PERCENT)
+  } else if goods >= MEDIUM_ORDER_GOODS {
+    percent_of(goods, percent: MEDIUM_ORDER_PERCENT)
+  } else {
+    0
+  }
+}
+
+fn value_of(line: Line) -> Int { line.units * line.price }
+
+fn bulk_discount(line: Line) -> Int {
+  if line.units >= BULK_UNITS {
+    percent_of(value_of(line), percent: BULK_DISCOUNT_PERCENT)
+  } else {
+    0
+  }
+}
+
+fn percent_of(cents: Int, percent: Int) -> Int { (cents * percent).div_floor(100) }
+examples {
+  percent_of(1010, percent: 5) == 50
+}
+
+fn state_name(state: OrderState) -> Str {
+  match state {
+    OrderState.Open => "open",
+    OrderState.Paid(_) => "paid",
+    OrderState.Shipped(_) => "shipped",
+    OrderState.Cancelled(_) => "cancelled",
+    OrderState.Expired => "expired",
+  }
+}
+
+fn payment_of(state: OrderState) -> Payment? {
+  match state {
+    OrderState.Open => none,
+    OrderState.Paid(payment) | OrderState.Shipped(payment) => payment,
+    OrderState.Cancelled(payment) => payment,
+    OrderState.Expired => none,
+  }
+}
+
+fn reserves_stock(state: OrderState) -> Bool {
+  match state {
+    OrderState.Open | OrderState.Paid(_) => true,
+    OrderState.Shipped(_) | OrderState.Cancelled(_) | OrderState.Expired => false,
+  }
+}
+
+fn message_for(refusal: Refusal) -> Str {
+  match refusal {
+    Refusal.UnknownCommand => "unknown command",
+    Refusal.Usage => "usage",
+    Refusal.BadNumber => "bad number",
+    Refusal.DayInPast => "day is in the past",
+    Refusal.ProductExists => "product exists",
+    Refusal.CustomerExists => "customer exists",
+    Refusal.NoSuchProduct => "no such product",
+    Refusal.NoSuchCustomer => "no such customer",
+    Refusal.NoSuchOrder => "no such order",
+    Refusal.NoSuchLine => "no such line",
+    Refusal.OrderIs(state) => "order is ${state_name(state)}",
+    Refusal.OnlyFree(units) => "only ${units} free",
+    Refusal.NoLines => "order has no lines",
+    Refusal.CustomerBlocked => "customer is blocked",
+    Refusal.CustomerNotBlocked => "customer is not blocked",
+    Refusal.PaymentUnavailable => "payment unavailable",
+    Refusal.BadRange => "bad range",
+  }
+}

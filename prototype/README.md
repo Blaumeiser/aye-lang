@@ -4,7 +4,7 @@ A small checker for the type, error and effect rules in [DESIGN.md](../DESIGN.md
 
 ```
 python3 run.py          # check every Aye sample in DESIGN.md and run its examples
-python3 selftest.py     # check that wrong programs are rejected
+python3 selftest.py     # check that wrong programs are rejected and lookups work
 python3 leaks.py ../DESIGN.md 10000 1     # 10,000 random programs with seed 1
 ```
 

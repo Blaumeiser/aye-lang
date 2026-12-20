@@ -53,6 +53,22 @@ def mutants(d):
     return len(survived)
 
 
+def lookups():
+    """`aye find` and `aye show` give what agents in the comparison searched for. Returns the number of misses."""
+    import contextlib, io
+    import aye
+    def run(*a):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out): aye.main(list(a))
+        return out.getvalue().splitlines()
+    wanted = [(("find", "min"), "Int: min("), (("find", "loop"), "break leaves the loop"), (("find", "while"), "while n > 0"),
+              (("show", "retry"), "when: ((E) -> Bool)? = .."), (("show", "timing"), "may call task.retry")]
+    missed = [(a, w) for a, w in wanted if w not in (run(*a) or [""])[0]]
+    for a, w in missed: print(f"lookup: aye {' '.join(a)} does not give {w!r} first")
+    print(f"{len(wanted)} lookups, {len(wanted) - len(missed)} right")
+    return len(missed)
+
+
 if __name__ == "__main__":
     d = Design(sys.argv[1] if len(sys.argv) > 1 else HERE.parent / "DESIGN.md")
-    sys.exit(1 if rejects(d) + mutants(d) else 0)
+    sys.exit(1 if rejects(d) + mutants(d) + lookups() else 0)

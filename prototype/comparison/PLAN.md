@@ -1,6 +1,6 @@
 # Comparison of Aye and TypeScript: plan, written before any result
 
-*Added afterwards:* the run stopped after the two pilots, which needed no change to the tools and so count as the first run in each language. Both passed everything, so further runs of the same task would show little. See README.md.
+*Added afterwards:* the run stopped after the two pilots, which needed no change to the tools and so count as the first run in each language. Both passed everything, so further runs of the same task would show little. Instead, three runs per language were made with the smaller Claude Haiku 5.5, under the same rules. See README.md.
 
 **Question.** Are later changes to an existing program cheaper or safer in Aye than in TypeScript, for an agent that knows TypeScript well and Aye only from the guide?
 

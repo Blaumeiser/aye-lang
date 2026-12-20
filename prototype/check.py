@@ -75,7 +75,9 @@ def show(t):
     if isinstance(t, TV): return "?"
     k = t[0]
     if k == "con": return t[1] + (f"<{', '.join(map(show, t[2]))}>" if t[2] else "")
-    if k == "opt": return show(t[1]) + "?"
+    if k == "opt":
+        inner = prune(t[1])
+        return (f"({show(inner)})" if not isinstance(inner, TV) and inner[0] == "fn" else show(inner)) + "?"
     if k == "param": return t[1]
     if k == "rec": return "{ " + ", ".join(f"{n}: {show(x)}" for n, x in t[1]) + " }"
     if k == "errs": return " | ".join(sorted(x.strip("'") for x in flat(t[1]))) or "Never"
