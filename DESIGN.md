@@ -369,7 +369,7 @@ add_expr      <- mul_expr (("+" / "-") mul_expr)*
 mul_expr      <- unary_expr (("*" / "/") unary_expr)*
 unary_expr    <- ("-" / "!") unary_expr / postfix_expr
 postfix_expr  <- primary suffix*
-suffix        <- "." (fname / UNAME) / "(" args? ")" / "[" expr "]" / "?"
+suffix        <- "." (fname / UNAME / CNAME) / "(" args? ")" / "[" expr "]" / "?"
 args          <- arg ("," arg)* ","?
 arg           <- ".." expr / fname ":" expr / expr
 
@@ -1097,7 +1097,7 @@ A cell that many functions need is best hidden behind a capability, as `Rates` d
 
 ### 8.1 Modules
 
-- `use shop.items` imports a module, and its contents are then written `items.find(sku)`. `use shop.items as stock` renames it. Single names cannot be imported, and there are no wildcards or re-exports, so a text search for `items.find` finds every use.
+- `use shop.items` imports a module, and its public contents are then written `items.find(sku)`, `items.Item` and `items.MAX_UNITS`. `use shop.items as stock` renames it. Single names cannot be imported, and there are no wildcards or re-exports, so a text search for `items.find` finds every use.
 - The standard capabilities, the types in section 4.1 and the errors `DbError`, `NetError`, `FsError`, `JsonError`, `ParseError`, `RefineError`, `ChannelClosed`, `Timeout` and `Fault` are available everywhere.
 - The formatter adds and removes `use` lines (`N12`).
 - Everything is private to its module unless marked `pub`. Public signatures, and the fields of public types, may mention only public types (error `E0206`).
@@ -1791,7 +1791,7 @@ This is the text an agent loads before writing Aye. It is mostly code, because t
 
 <!-- guide:start -->
 
-**Aye in one page.** Looks like TypeScript and Rust. Files are modules. Run `aye check` after each change, and read names with `aye show <module.name>`. Do not guess library names: use `aye find "<words>"`.
+**Aye in one page.** Looks like TypeScript and Rust. Files are modules: after `use shop.items`, write `items.find(sku)` and `items.Item`, and only `pub` declarations are visible there. Run `aye check` after each change, and read names with `aye show <module.name>`. Do not guess library names: use `aye find "<words>"`.
 
 ```aye
 module shop.stock

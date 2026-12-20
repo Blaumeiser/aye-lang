@@ -1,0 +1,21 @@
+module shop.orders
+
+use shop.items
+use shop.money as cash
+
+pub fn pay(item: items.Item, kind: items.Kind, account: Str) -> Str ! cash.PayError uses cash.Bank {
+  let total = items.price_of(item, kind: kind)
+  let reference = cash.Bank.charge(account, cents: total)?
+  "${item.label()} paid ${total} with ${reference}, vat ${cash.VAT_PERCENT}"
+}
+
+pub fn explain(e: cash.PayError) -> Str {
+  match e {
+    cash.PayError.Declined => "declined",
+    cash.PayError.Unavailable(reason) => "unavailable: ${reason}",
+  }
+}
+examples {
+  explain(cash.PayError.Unavailable("down")) == "unavailable: down"
+  explain(cash.PayError.Declined) == "declined"
+}

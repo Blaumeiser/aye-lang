@@ -5,7 +5,7 @@ usage: aye check [file.aye ..]     errors, automatic rewrites and examples
        aye show <name>             a library function, type, capability or module
        aye find "<words>"          searches the library
 """
-import json, os, pathlib, sys, time, traceback
+import json, os, pathlib, re, sys, time, traceback
 import check as C, grammar as G
 from interp import Env, Ctx, Fault, Interp, Leave, Return, Unsupported, run_examples
 from run import HERE, names
@@ -85,6 +85,70 @@ def load(lib, main, test=None):
     return c, nodes, more, diags, c.diags
 
 
+def load_program(lib, files):
+    """Checks a program of several modules (section 8.1). `files` holds (path, source, test source or None).
+    Returns the checker and, per file, its nodes, its test nodes and the diagnostics of each."""
+    w = lib.world.copy()
+    c = C.Checker(w)
+    mods, out = {}, {}
+    for path, src, test in files:
+        tree = lib.g.parse(src)
+        mpath = tree.node("module_decl").node("mod_path").text()
+        key = mpath.split(".")[-1]
+        m = {"path": mpath, "file": path, "tree": tree, "nodes": tree.nodes("item"), "test": test, "diags": [], "uses_decl": [], "src": src}
+        if key in mods or key in w.mods: m["diags"].append(C.Diag("E0203", 1, f"a module called {key} exists already; this prototype tells modules apart by their last name"))
+        mods.setdefault(key, m)
+        out[path] = m
+    by_path = {m["path"]: k for k, m in mods.items()}
+    for key, m in mods.items():
+        aliases = {}
+        for u in m["tree"].nodes("use_decl"):
+            p = u.node("mod_path").text()
+            if p.startswith("std."): continue
+            if p not in by_path: m["diags"].append(C.Diag("E0205", u.line, f"no module {p} in this program")); continue
+            alias = u.toks("LNAME")[-1].t if u.has("as") else p.split(".")[-1]
+            aliases[alias] = by_path[p]; m["uses_decl"].append((alias, by_path[p], u.line))
+        w.user[key] = {"path": m["path"], "aliases": aliases, "uses": set()}
+        # a module named without a `use` line still has to be read first; N12 adds the line
+        named = set(re.findall(r"(?<![\w.])([a-z_][a-z0-9_]*)\.[A-Za-z]", re.sub(r'"(?:[^"\\$]|\$(?!\{))*"', '""', m["src"])))
+        m["deps"] = {aliases.get(x, x) for x in named} & set(mods) - {key} | {d for _, d, _ in m["uses_decl"]}
+    order, state = [], {}
+    def visit(k, stack):
+        if state.get(k) == "done": return
+        if state.get(k) == "open":
+            cyc = stack[stack.index(k):] + [k]
+            mods[k]["diags"].append(C.Diag("E0902", 1, "import cycle: " + " -> ".join(mods[x]["path"] for x in cyc))); return
+        state[k] = "open"
+        for dep in sorted(mods[k]["deps"]): visit(dep, stack + [k])
+        state[k] = "done"; order.append(k)
+    for k in mods: visit(k, [])
+    def phase(k, f, diags=None):
+        c.module, c.diags = k, mods[k]["diags"] if diags is None else diags
+        C.DISPLAY.clear(); C.DISPLAY[k] = ""
+        for alias, dep in w.user[k]["aliases"].items(): C.DISPLAY.setdefault(dep, alias)
+        f(mods[k])
+    for k in order:
+        m = mods[k]
+        clash = names(m["nodes"]) & (set(lib.world.types) | set(lib.world.caps))
+        for n in clash: m["diags"].append(C.Diag("E0203", 1, f"{n} is a standard name"))
+        phase(k, lambda m: c.declare(m["nodes"], module=k))
+    ok = not any(d.code == "E0201" for m in mods.values() for d in m["diags"])
+    for k in order:
+        if ok: phase(k, lambda m: c.maintain(m["nodes"]))
+    for k in order: phase(k, lambda m: (c.check_items(m["nodes"]), c.check_public(m["nodes"])))
+    for k in order:
+        m = mods[k]
+        for alias, dep, line in m["uses_decl"]:
+            if alias not in w.user[k]["uses"]: m["diags"].append(C.Diag("N12", line, f"removes use {mods[dep]['path']}, which is not used"))
+        m["more"], m["test_diags"] = [], []
+        if m["test"] is not None:
+            m["more"] = lib.g.parse(m["test"]).nodes("item")
+            phase(k, lambda m: (c.declare(m["more"], module=k), c.maintain(m["more"]), c.check_items(m["more"])), m["test_diags"])
+    c.module = None
+    C.DISPLAY.clear()
+    return c, {p: (m["nodes"], m["more"], m["diags"], m["test_diags"]) for p, m in out.items()}
+
+
 def run_tests(c, nodes):
     out = []
     for n in nodes:
@@ -117,7 +181,50 @@ def report(path, src, diags):
     return errors
 
 
+def check_program(paths, with_tests):
+    """`aye check` on a program of several modules: every module is checked against the others."""
+    lib, result = Library(), []
+    files = []
+    for p in paths:
+        tp = p.with_name(p.name[:-4] + ".test.aye")
+        files.append((p, p.read_text(), tp.read_text() if tp.exists() else None))
+    try: c, per = load_program(lib, files)
+    except G.SyntaxErr as e:
+        for p, src, test in files:
+            for where, text in ((p, src), (p.with_name(p.name[:-4] + ".test.aye"), test)):
+                if text is None: continue
+                try: lib.g.parse(text)
+                except G.SyntaxErr as e2:
+                    line = int(str(e2).split("line ")[1].split(":")[0])
+                    print(f"1 E0101 syntax  {where}:{line}\n  {text.split(chr(10))[line - 1].strip()}\n  {e2}")
+                    result.append({"file": str(where), "source": text, "test": None, "codes": [["E0101", line, str(e2)]], "crash": None})
+        return result
+    except Exception:
+        print("the checker itself failed. This is not your fault; note it and carry on.")
+        return [{"file": "program", "source": "", "test": None, "codes": [], "crash": traceback.format_exc()}]
+    bad = 0
+    for p, src, test in files:
+        nodes, more, d1, d2 = per[p]
+        tp = p.with_name(p.name[:-4] + ".test.aye")
+        result.append({"file": str(p), "source": src, "test": test, "codes": [[d.code, d.line, d.msg] for d in d1 + d2], "crash": None})
+        bad += report(p, src, d1) + (report(tp, test, d2) if test is not None else 0)
+    if bad: return result
+    for (p, src, test), entry in zip(files, result):
+        nodes, more, _, _ = per[p]
+        try: ran, wrong = run_examples(c, nodes)
+        except Unsupported as e: print(f"{p}: examples not run, this prototype lacks {e}"); ran, wrong = 0, []
+        entry["codes"] += [[d.code, d.line, d.msg] for d in wrong]
+        report(p, src, wrong)
+        if not wrong: print(f"{p}: ok, {ran} examples passed")
+        if with_tests:
+            for title, r, why in run_tests(c, more):
+                print(f"  test {title}: {r}" + (f" ({why})" if why else ""))
+                if r == "failed": entry["codes"].append(["X0002", 0, f"{title}: {why}"])
+    return result
+
+
 def check_files(paths, with_tests):
+    if len([p for p in paths if not p.name.endswith(".test.aye")]) > 1: return check_program(paths, with_tests)
     lib, result = Library(), []
     for p in paths:
         if p.name.endswith(".test.aye"): continue
@@ -156,7 +263,7 @@ def main(argv):
     if not argv or argv[0] not in ("check", "test", "show", "find"): print(__doc__); return 2
     cmd, rest, log = argv[0], argv[1:], {"time": time.time(), "command": argv}
     if cmd in ("check", "test"):
-        paths = [pathlib.Path(p) for p in rest] or sorted(pathlib.Path(".").glob("*.aye"))
+        paths = [pathlib.Path(p) for p in rest] or sorted(pathlib.Path(".").rglob("*.aye"))
         paths = [p.with_name(p.name[:-9] + ".aye") if p.name.endswith(".test.aye") else p for p in paths]
         log["files"] = check_files(list(dict.fromkeys(paths)), cmd == "test")
     else:

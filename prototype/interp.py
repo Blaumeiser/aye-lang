@@ -147,8 +147,9 @@ class Interp:
     def fake_net(self):
         return Cap("Net", None)
 
-    def run(self, name, args=(), caps=None):
-        return self.call_named(self.w.fns[name], list(args), Ctx(dict(caps or {}), frozenset()))
+    def run(self, name, args=(), caps=None, module=None):
+        s = self.w.mods[module][name] if module else self.w.fns[name]
+        return self.call_named(s, list(args), Ctx(dict(caps or {}), frozenset()))
 
     # ---- calling ------------------------------------------------------------------------------
 
@@ -320,10 +321,18 @@ class Interp:
                 if at: ref = ("v", at.d[k.t])
                 elif suf and suf[0].has("."):
                     m, i = self.name(suf[0]), 1
-                    ref = ("type", f"{k.t}.{m}") if f"{k.t}.{m}" in self.w.types else ("sig", self.w.mods[k.t][m], None)
-                else: ref = ("sig", self.w.fns[k.t], None)
-            elif k.k == "UNAME": ref = ("type", k.t)
-            elif k.k == "CNAME": ref = ("v", self.ev(self.w.consts[k.t]["node"].node("expr"), Env(), ctx))
+                    r = self.c.res.get(id(k))
+                    key = r[1] if r else k.t
+                    full = f"{key}.{m}"
+                    if full in self.w.types or full in self.w.caps: ref = ("type", full)
+                    elif full in self.w.consts: ref = ("v", self.ev(self.w.consts[full]["node"].node("expr"), Env(), ctx))
+                    else: ref = ("sig", self.w.mods[key][m], None)
+                else:
+                    r = self.c.res.get(id(k))
+                    ref = ("sig", self.w.mods[r[1]][k.t] if r else self.w.fns[k.t], None)
+            elif k.k == "UNAME": ref = ("type", self.c.res.get(id(k), k.t))
+            elif k.k == "CNAME":
+                ref = ("v", self.ev(self.w.consts[self.c.res.get(id(k), k.t)]["node"].node("expr"), Env(), ctx))
         if ref is None: ref = ("v", self.primary(prim, env, ctx))
         while i < len(suf):
             s = suf[i]; i += 1
@@ -416,6 +425,9 @@ class Interp:
                 r = self.call_value(x[0], [v.v], ctx)
                 if isinstance(r, Err): return r
                 v.v = r; return None
+        if isinstance(v, Rec) and v.name:
+            s = self.w.methods.get((v.name, m)) or self.w.methods.get((v.name.rsplit(".", 1)[0], m))
+            if s is not None and s.node is not None and s.node.rule == "fn_decl": return self.call_named(s, [v] + x, ctx)
         if isinstance(v, Rec):
             if m == "ok": return v.f["value"] if v.name == "Result.Ok" else NONE
             if m == "name": return v.name.split(".")[-1]
@@ -520,8 +532,9 @@ class Interp:
         caps, limits = dict(ctx.caps), ctx.limits
         for c, e in zip(b.nodes("cap_name"), b.nodes("expr")):
             v = self.ev(e, env, ctx)
-            caps[c.text()] = v
-            limits |= v.limits if self.by_kind else {(c.text(), h) for _, h in v.limits}
+            name = self.c.res.get(id(c), c.text())
+            caps[name] = v
+            limits |= v.limits if self.by_kind else {(name, h) for _, h in v.limits}
         return self.block(n.node("block"), env, Ctx(caps, limits))
 
     def todo_expr(self, n, env, ctx): raise Fault("todo")
@@ -560,7 +573,7 @@ class Interp:
 
     def variant_pat(self, p, v, env):
         path = [t.t for t in p.toks("UNAME")]
-        full = ".".join(path)
+        full = ".".join([self.c.res.get(id(p), path[0])] + path[1:])
         if not isinstance(v, Rec) or not (v.name == full or len(path) == 1 and (v.name or "").startswith(full + ".")): return False
         if p.has("as"): env.d[p.toks("LNAME")[-1].t] = v
         fields = list(v.f)

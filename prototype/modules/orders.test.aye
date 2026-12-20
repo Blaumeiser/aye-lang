@@ -1,0 +1,8 @@
+module shop.orders
+
+test "pays with a fake bank" {
+  let bank = cash.Bank(charge: (account, cents) => "r${cents}")
+  with cash.Bank = bank {
+    assert pay(items.Item(sku: "mug", price: 1000), kind: items.Kind.Plain, account: "a")? == "mug at 1000 paid 1190 with r1190, vat 19"
+  }
+}

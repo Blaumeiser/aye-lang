@@ -70,17 +70,26 @@ def as_errs(t):
     return None
 
 
+DISPLAY = {}     # module key -> how the module being checked writes it: "" for itself, else its name or alias
+
+
+def disp(name):
+    """A declaration's key as the module being checked writes it: `cash.PayError` rather than `money.PayError`."""
+    m, dot, rest = name.partition(".")
+    return (DISPLAY[m] + "." if DISPLAY[m] else "") + rest if dot and m in DISPLAY else name
+
+
 def show(t):
     t = prune(t)
     if isinstance(t, TV): return "?"
     k = t[0]
-    if k == "con": return t[1] + (f"<{', '.join(map(show, t[2]))}>" if t[2] else "")
+    if k == "con": return disp(t[1]) + (f"<{', '.join(map(show, t[2]))}>" if t[2] else "")
     if k == "opt":
         inner = prune(t[1])
         return (f"({show(inner)})" if not isinstance(inner, TV) and inner[0] == "fn" else show(inner)) + "?"
     if k == "param": return t[1]
     if k == "rec": return "{ " + ", ".join(f"{n}: {show(x)}" for n, x in t[1]) + " }"
-    if k == "errs": return " | ".join(sorted(x.strip("'") for x in flat(t[1]))) or "Never"
+    if k == "errs": return " | ".join(sorted(disp(x.strip("'")) for x in flat(t[1]))) or "Never"
     e, u = flat(t[3]), t[4]
     return (f"({', '.join(map(show, t[1]))}) -> {show(t[2])}" + (f" ! {show(('errs', e))}" if e else "")
             + ("" if u is None else " uses " + (", ".join(sorted(u)) or "none")))
@@ -117,6 +126,7 @@ class World:
     """All declarations visible to the code under test."""
     def __init__(self):
         self.types, self.caps, self.mods, self.methods, self.fns, self.consts = {}, {}, {}, {}, {}, {}
+        self.user = {}           # key of a module of the program -> {"path": "shop.items", "aliases": {name: key}, "uses": set()}
 
     def copy(self):
         w = World()
@@ -132,6 +142,7 @@ class Checker:
         self.cons = {}
         self.decimals = {}       # id(token) -> True for a literal that is a Decimal
         self.tparams = {}
+        self.res = {}            # id(name token or node) -> the declaration it resolved to, for the interpreter
 
     def err(self, code, node, msg):
         self.diags.append(Diag(code, node if isinstance(node, int) else node.line, msg))
@@ -151,9 +162,9 @@ class Checker:
                 self.w.types[name] = {"kind": d.rule[:-5], "node": d, "pub": pub,
                                       "params": self.tparam_names(d), "module": module}
             elif d.rule == "cap_decl":
-                self.w.caps[self.q(d.toks("UNAME")[0].t)] = {"node": d, "ops": {}}
+                self.w.caps[self.q(d.toks("UNAME")[0].t)] = {"node": d, "ops": {}, "pub": pub, "module": module}
             elif d.rule == "const_decl":
-                self.w.consts[d.toks("CNAME")[0].t] = {"node": d, "type": None}
+                self.w.consts[self.q(d.toks("CNAME")[0].t)] = {"node": d, "type": None, "pub": pub, "module": module}
             todo.append((d, pub))
         for d, pub in todo:
             if d.rule == "record_decl":
@@ -169,12 +180,13 @@ class Checker:
                 info = self.w.types[self.q(d.toks("UNAME")[0].t)]
                 self.tparams = {}
                 info.update(base=self.type(d.node("type")), where=d.node("expr"), distinct=d.has("distinct"))
-            elif d.rule == "const_decl": self.w.consts[d.toks("CNAME")[0].t]["type"] = self.type(d.node("type"))
+            elif d.rule == "const_decl": self.w.consts[self.q(d.toks("CNAME")[0].t)]["type"] = self.type(d.node("type"))
         for d, pub in todo:
             if d.rule == "cap_decl": self.capability(d)
         for d, pub in todo:
             if d.rule in ("fn_decl", "signature"):
                 s = self.sig(d.node("signature") if d.rule == "fn_decl" else d, pub, d)
+                s.module = module
                 self_t = prune(s.params[0][1]) if s.params and s.params[0][0] == "self" else None
                 if self_t is not None: table, key = self.w.methods, (self.head(self_t), s.name)
                 elif module: table, key = self.w.mods.setdefault(module, {}), s.name
@@ -183,6 +195,38 @@ class Checker:
                 table[key] = s
 
     def q(self, name): return f"{self.module}.{name}" if self.module and self.module not in ("core", "main") else name
+
+    # ---- names across modules (section 8.1) ---------------------------------------------------
+
+    def modkey(self, name, node):
+        """The module an LNAME prefix such as `items` or an alias of it stands for. Notes a missing `use` (N12)."""
+        own = self.w.user.get(self.module)
+        if own is None: return name
+        key = own["aliases"].get(name, name)
+        if key in self.w.user and key != self.module:
+            own["uses"].add(name)
+            if key not in own["aliases"].values():
+                self.err("N12", node, f"adds use {self.w.user[key]['path']}")
+                own["aliases"][key] = key
+        return key
+
+    def visible(self, key, info, what, node):
+        """E0204: a declaration of another module of the program must be `pub`."""
+        mod = info.get("module") if isinstance(info, dict) else getattr(info, "module", None)
+        if mod in self.w.user and mod != self.module and not (info.get("pub") if isinstance(info, dict) else info.pub):
+            self.err("E0204", node, f"{what} is not pub in module {self.w.user[mod]['path']}")
+
+    def upath(self, text, node, table=None):
+        """The key of a type or capability written `Name` or `module.Name`."""
+        tables = [table] if table is not None else [self.w.types, self.w.caps]
+        if "." in text:
+            m, n = text.split(".", 1)
+            name = f"{self.modkey(m, node)}.{n}"
+        else:
+            name = self.q(text) if self.module and any(self.q(text) in t for t in tables) else text
+        info = next((t[name] for t in tables if name in t), None)
+        if info is not None: self.visible(name, info, name, node)
+        return name
 
     def tparam_names(self, d):
         tp = d.node("type_params")
@@ -251,6 +295,7 @@ class Checker:
         for p in n.nodes("type_path"):
             name = p.text()
             if name in self.tparams: out.add("'" + name); continue
+            name = self.upath(name, p, self.w.types)
             if self.is_error_type(name, n): out.add(name)
         return frozenset(out)
 
@@ -284,9 +329,12 @@ class Checker:
 
     def capset(self, n):
         if n.has("none"): return frozenset()
+        out = set()
         for c in n.nodes("cap_name"):
-            if c.text() not in self.w.caps: self.err("E0201", c, f"unknown capability {c.text()}")
-        return frozenset(c.text() for c in n.nodes("cap_name"))
+            k = self.upath(c.text(), c, self.w.caps)
+            if k not in self.w.caps: self.err("E0201", c, f"unknown capability {c.text()}")
+            out.add(k)
+        return frozenset(out)
 
     def type(self, n):
         if n.rule == "wide_type":
@@ -295,8 +343,9 @@ class Checker:
             if not more: return t
             es = set(as_errs(t) or [])
             for p in more:
-                if p.text() in self.tparams: es.add("'" + p.text())
-                elif self.is_error_type(p.text(), p): es.add(p.text())
+                if p.text() in self.tparams: es.add("'" + p.text()); continue
+                k = self.upath(p.text(), p, self.w.types)
+                if self.is_error_type(k, p): es.add(k)
             return ("errs", frozenset(es))
         if n.rule == "type":
             k = n.kids[0]
@@ -314,7 +363,7 @@ class Checker:
         name = n.node("type_path").text()
         args = [self.type(x) for x in n.nodes("wide_type")]
         if name in self.tparams: return ("param", name) if self.tparams[name] == "type" else ("errs", frozenset(["'" + name]))
-        if self.module and self.q(name) in self.w.types: name = self.q(name)
+        name = self.upath(name, n)
         if name in self.w.caps or name in BUILTIN or name in self.w.types:
             want = BUILTIN.get(name, len(self.w.types[name]["params"]) if name in self.w.types else 0)
             if len(args) != want: self.err("E0302", n, f"{name} takes {want} type arguments")
@@ -560,7 +609,7 @@ class Checker:
         for d, s in fns:
             if (s.errs, s.uses) != self.declared[id(s)]:
                 e = show(("errs", s.errs)) if s.errs else ""
-                self.err("N13", d, f"signature of {s.name} becomes: " + (f"! {e} " if e else "") + (f"uses {', '.join(sorted(s.uses))}" if s.uses else "") or "no clauses")
+                self.err("N13", d, f"signature of {s.name} becomes: " + (f"! {e} " if e else "") + (f"uses {', '.join(sorted(map(disp, s.uses)))}" if s.uses else "") or "no clauses")
 
     def check_public(self, nodes):
         """E0206: what a `pub` declaration mentions must be `pub` too."""
@@ -571,7 +620,8 @@ class Checker:
             todo = [d.node("signature")] if d.rule == "fn_decl" else d.nodes()
             while todo:
                 x = todo.pop()
-                if x.rule == "type_path" and x.text() in private: self.err("E0206", x, f"{x.text()} is private but appears in a pub declaration")
+                if x.rule == "type_path" and (x.text() in private or self.q(x.text()) in private):
+                    self.err("E0206", x, f"{x.text()} is private but appears in a pub declaration")
                 if x.rule != "expr": todo += x.nodes()
 
     def check_items(self, nodes):
@@ -582,7 +632,8 @@ class Checker:
             elif d.rule in ("type_decl",) and d.node("expr"): self.check_where(d)
             elif d.rule == "const_decl":
                 self.cons = {}; self.enter_frame("contract")
-                self.want(self.val(d.node("expr"), self.w.consts[d.toks("CNAME")[0].t]["type"]), self.w.consts[d.toks("CNAME")[0].t]["type"], d)
+                ct = self.w.consts[self.q(d.toks("CNAME")[0].t)]["type"]
+                self.want(self.val(d.node("expr"), ct), ct, d)
                 self.frames.pop()
 
     def enter_frame(self, kind, ret=None, fixed=None, ev=None):
@@ -621,7 +672,9 @@ class Checker:
         self.want(t, s.ret, d, f"result of {s.name}")
         self.frames.pop()
         used, given = self.effects(f.uses[0]), self.effects(s.uses)
-        if used - given: self.err("E0610", d, f"{s.name} also uses {', '.join(sorted(used - given))}")
+        more = used - given
+        if more - IMPLIES_TIMING: more -= {"Timing"}
+        if more: self.err("E0610", d, f"{s.name} also uses {', '.join(sorted(map(disp, more)))}")
         stale = {u for u in s.uses if u not in used} | {e.strip("'") for e in flat(s.errs) - f.errs}
         if stale: self.err("N13", d, f"{s.name}: nothing in the body needs {', '.join(sorted(stale))}")
         if "Timing" in s.uses and set(s.uses) - IMPLIES_TIMING: self.err("N13", d, f"{s.name}: Timing is implied")
@@ -907,20 +960,29 @@ class Checker:
                 elif suf and suf[0].has("."):
                     m = suf[0].kids[1].text() if hasattr(suf[0].kids[1], "rule") else suf[0].kids[1].t
                     i = 1
-                    if f"{k.t}.{m}" in self.w.types: ref = ("type", f"{k.t}.{m}")
-                    elif m in self.w.mods.get(k.t, {}): ref = ("sig", self.w.mods[k.t][m], None)
+                    key = self.modkey(k.t, n)
+                    if f"{key}.{m}" in self.w.types or f"{key}.{m}" in self.w.caps:
+                        ref = ("type", f"{key}.{m}"); self.visible(ref[1], self.w.types.get(ref[1]) or self.w.caps[ref[1]], ref[1], n)
+                    elif f"{key}.{m}" in self.w.consts:
+                        c = self.w.consts[f"{key}.{m}"]; ref = ("val", c["type"], None); self.visible(m, c, m, n)
+                    elif m in self.w.mods.get(key, {}): ref = ("sig", self.w.mods[key][m], None); self.visible(m, ref[1], m, n)
+                    if ref is not None: self.res[id(k)] = ("qual", key)
+                elif self.module in self.w.user and k.t in self.w.mods.get(self.module, {}):
+                    ref = ("sig", self.w.mods[self.module][k.t], None); self.res[id(k)] = ("own", self.module)
                 elif k.t in self.w.fns: ref = ("sig", self.w.fns[k.t], None)
                 if ref is None:
-                    if i: self.err("E0201", n, f"no {suf[0].kids[1].text()} in module {k.t}" + self.closest(suf[0].kids[1].text(), self.w.mods.get(k.t, {})))
+                    if i: self.err("E0201", n, f"no {suf[0].kids[1].text()} in module {k.t}" + self.closest(suf[0].kids[1].text(), self.w.mods.get(self.modkey(k.t, n), {})))
                     else: self.err("E0201", n, f"unknown name {k.t}")
                     return TV(), None
             elif k.k == "UNAME":
-                if k.t not in self.w.types and k.t not in self.w.caps and k.t not in BUILTIN:
+                name = self.upath(k.t, n)
+                if name not in self.w.types and name not in self.w.caps and name not in BUILTIN:
                     self.err("E0201", n, f"unknown name {k.t}"); return TV(), None
-                ref = ("type", k.t)
+                ref = ("type", name); self.res[id(k)] = name
             elif k.k == "CNAME":
-                if k.t not in self.w.consts: self.err("E0201", n, f"unknown constant {k.t}"); return TV(), None
-                ref = ("val", self.w.consts[k.t]["type"], None)
+                name = self.q(k.t) if self.q(k.t) in self.w.consts else k.t
+                if name not in self.w.consts: self.err("E0201", n, f"unknown constant {k.t}"); return TV(), None
+                ref = ("val", self.w.consts[name]["type"], None); self.res[id(k)] = name
         if ref is None: ref = ("val", self.primary(prim, last(0)), None)
         while i < len(suf):
             s = suf[i]; i += 1
@@ -1002,6 +1064,7 @@ class Checker:
             bound = self.lookup(p.t)[0] if hasattr(p, "t") and p.k == "LNAME" else None
             if not bound or not bound["var"]: self.err("E0401", node, f".{name} needs a var")
             elif self.is_refined(pt): self.err("E0405", node, f".{name} changes part of a refined {show(pt)}")
+        if s: self.visible(name, s, name, node)
         if not s:
             own = {m: x for (h, m), x in self.w.methods.items() if h == self.head(b)}
             self.err("E0202", node, f"{show(t)} has no function {name}" + self.closest(name, own)); return ("val", TV(), None)
@@ -1282,7 +1345,9 @@ class Checker:
         return t
 
     def bindings(self, n):
-        f, names, per = self.frames[-1], [c.text() for c in n.nodes("cap_name")], []
+        f, per = self.frames[-1], []
+        names = [self.upath(c.text(), c, self.w.caps) for c in n.nodes("cap_name")]
+        for c, k in zip(n.nodes("cap_name"), names): self.res[id(c)] = k
         for c, e in zip(names, n.nodes("expr")):
             if c in IMPLIES_TIMING: self.err("E0302", n, f"{c} cannot be replaced")
             f.uses.append(set())
@@ -1363,7 +1428,8 @@ class Checker:
     def variant_pat(self, v, t):
         path = [x.t for x in v.toks() if x.k in ("UNAME",)]
         mod = v.toks("LNAME")[0].t + "." if v.kids[0].k == "LNAME" else ""
-        name, var = mod + path[0], path[1] if len(path) > 1 else None
+        name, var = self.upath(mod + path[0], v, self.w.types), path[1] if len(path) > 1 else None
+        self.res[id(v)] = name
         alias = v.toks("LNAME")[-1].t if v.has("as") else None
         info = self.w.types.get(name)
         if not info: self.err("E0201", v, f"unknown type {name}"); return ("_",)

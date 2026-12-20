@@ -194,9 +194,10 @@ class Grammar:
         self.keywords = set(re.search(r"\*\*Keywords:\*\* `([^`]+)`", design).group(1).split())
         self.rules = _read_peg(re.search(r"```peg\n(.*?)```", design, re.S).group(1))
 
-    def parse(self, src, start="file"):
-        """start: 'file', or the rule (or rules) that each line of a fragment may match."""
+    def parse(self, src, start="file", line=1):
+        """start: 'file', or the rule (or rules) that each line of a fragment may match. line: where src begins."""
         toks = lex(src, self.keywords)
+        for t in toks: t.line += line - 1
         nl = ("?", ("tok", "NL"))
         one = ("alt", [("rule", r) for r in ([start] if isinstance(start, str) else start)])
         goal = ("rule", "file") if start == "file" else \
@@ -208,13 +209,13 @@ class Grammar:
             raise SyntaxErr(f"line {t.line}: E0101 at {t.t!r}, expected {', '.join(sorted(self._want)[:6])}")
         kids = r[1]
         for t in toks:
-            if t.subs: t.subs = [self._sub(s) for s in t.subs]
+            if t.subs: t.subs = [self._sub(s, t.line) for s in t.subs]
         return kids[0] if start == "file" else Node("list", [k for k in kids if isinstance(k, Node)], 1)
 
-    def _sub(self, src):
-        """Parses the code inside ${..}."""
+    def _sub(self, src, line):
+        """Parses the code inside ${..}, which begins on `line`."""
         saved = self._t, self._memo, self._far, self._want
-        node = self.parse(src, "expr").kids[0]
+        node = self.parse(src, "expr", line).kids[0]
         self._t, self._memo, self._far, self._want = saved
         return node
 

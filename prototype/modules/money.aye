@@ -1,0 +1,18 @@
+module shop.money
+
+pub const VAT_PERCENT: Int = 19
+
+pub type Cents = Int where it >= 0
+
+pub enum PayError { Declined, Unavailable(reason: Str) }
+
+pub capability Bank {
+  fn charge(account: Str, cents: Int) -> Str ! PayError
+}
+
+pub fn with_vat(cents: Int) -> Int { cents + percent(cents, of: VAT_PERCENT) }
+examples {
+  with_vat(100) == 119
+}
+
+fn percent(cents: Int, of: Int) -> Int { (cents * of).div_floor(100) }

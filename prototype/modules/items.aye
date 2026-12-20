@@ -1,0 +1,20 @@
+module shop.items
+
+use shop.money
+
+pub record Item { sku: Str, price: Int }
+
+pub enum Kind { Plain, Fragile(extra: Int) }
+
+pub fn price_of(item: Item, kind: Kind) -> Int {
+  let base = money.with_vat(item.price)
+  match kind {
+    Kind.Plain => base,
+    Kind.Fragile(extra) => base + extra,
+  }
+}
+examples {
+  price_of(Item(sku: "a", price: 100), kind: Kind.Fragile(5)) == 124
+}
+
+pub fn label(self: Item) -> Str { "${self.sku} at ${self.price}" }
