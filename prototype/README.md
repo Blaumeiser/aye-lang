@@ -18,6 +18,7 @@ python3 leaks.py ../DESIGN.md 10000 1     # 10,000 random programs with seed 1
 | `prelude.aye` | Signatures for library functions that section 9.1 only names. |
 | `aye.py` | A stand-in for the `aye` command with `check`, `test`, `show` and `find`. |
 | `trial/` | Six tasks, hidden tests, and the results of a [first trial with agents](trial/README.md). |
+| `comparison/` | Six changes to the same service in Aye and in TypeScript, with [the result](comparison/README.md). |
 | `stubs.aye` | Declarations that fragments in DESIGN.md mention without showing them. |
 
 ## What the leak search does

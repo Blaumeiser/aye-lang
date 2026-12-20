@@ -1,0 +1,291 @@
+"""Reference for SPEC.md with change 1 (stage 1)."""
+
+
+DAYS_TO_PAY = 7
+
+
+class Refused(Exception):
+    """A command that cannot be done; the text is the reply."""
+
+
+class Product:
+    def __init__(self, sku, price):
+        self.sku = sku
+        self.price = price
+        self.on_hand = 0
+        self.reserved = 0
+
+    def free(self):
+        return self.on_hand - self.reserved
+
+    def describe(self):
+        return (f"stock {self.sku} on-hand {self.on_hand} "
+                f"reserved {self.reserved} free {self.free()}")
+
+
+class Customer:
+    def __init__(self, name, account):
+        self.name = name
+        self.account = account
+
+    def describe(self):
+        return f"customer {self.name} account {self.account}"
+
+
+class Order:
+    def __init__(self, number, customer, today):
+        self.number = number
+        self.customer = customer
+        self.state = "open"
+        self.changed_day = today
+        self.lines = {}        # sku -> units, in the order of adding
+        self.reference = None
+        self.paid_day = None
+
+    def deadline(self):
+        return self.changed_day + DAYS_TO_PAY
+
+
+class Service:
+    def __init__(self, payments):
+        self.payments = payments
+        self.today = 1
+        self.products = {}
+        self.customers = {}
+        self.orders = {}
+        # command -> (what to do, kinds of its words: w = word, n = number)
+        self.commands = {
+            "day": (self.day, "n"),
+            "product": (self.product, "wn"),
+            "receive": (self.receive, "wn"),
+            "stock": (self.stock, "w"),
+            "customer": (self.customer, "ww"),
+            "account": (self.account, "ww"),
+            "order": (self.order, "w"),
+            "add": (self.add, "wwn"),
+            "remove": (self.remove, "ww"),
+            "renew": (self.renew, "w"),
+            "pay": (self.pay, "w"),
+            "ship": (self.ship, "w"),
+            "cancel": (self.cancel, "w"),
+            "show": (self.show, "w"),
+            "sales": (self.sales, "nn"),
+        }
+
+    def execute(self, line):
+        words = line.split()
+        try:
+            if not words or words[0] not in self.commands:
+                raise Refused("error unknown command")
+            action, kinds = self.commands[words[0]]
+            if len(words) - 1 != len(kinds):
+                raise Refused("error usage")
+            return action(*self.read_words(words[1:], kinds))
+        except Refused as refused:
+            return str(refused)
+
+    # ----- helpers -----
+
+    def read_words(self, words, kinds):
+        return [self.read_number(word) if kind == "n" else word
+                for word, kind in zip(words, kinds)]
+
+    def read_number(self, word):
+        if len(word) > 7 or any(c not in "0123456789" for c in word):
+            raise Refused("error bad number")
+        if not 1 <= int(word) <= 1000000:
+            raise Refused("error bad number")
+        return int(word)
+
+    def find_product(self, sku):
+        if sku not in self.products:
+            raise Refused("error no such product")
+        return self.products[sku]
+
+    def find_customer(self, name):
+        if name not in self.customers:
+            raise Refused("error no such customer")
+        return self.customers[name]
+
+    def find_order(self, number):
+        if number not in self.orders:
+            raise Refused("error no such order")
+        return self.orders[number]
+
+    def need_state(self, order, *allowed):
+        if order.state not in allowed:
+            raise Refused(f"error order is {order.state}")
+
+    def release(self, order):
+        for sku, units in order.lines.items():
+            self.products[sku].reserved -= units
+
+    # ----- prices -----
+
+    def goods(self, lines):
+        return sum(units * self.products[sku].price
+                   for sku, units in lines.items())
+
+    def discount(self, lines):
+        bulk = 0
+        for sku, units in lines.items():
+            if units >= 10:
+                bulk += units * self.products[sku].price * 5 // 100
+        rest = self.goods(lines) - bulk
+        if rest >= 10000:
+            return bulk + rest * 10 // 100
+        return bulk
+
+    def total(self, lines):
+        return self.goods(lines) - self.discount(lines)
+
+    # ----- commands: stock and customers -----
+
+    def day(self, number):
+        if number < self.today:
+            raise Refused("error day is in the past")
+        self.today = number
+        out = [f"day {number}"]
+        for order in self.orders.values():
+            if order.state == "open" and number > order.deadline():
+                self.release(order)
+                order.state = "expired"
+                out.append(f"expired {order.number}")
+        return "\n".join(out)
+
+    def product(self, sku, price):
+        if sku in self.products:
+            raise Refused("error product exists")
+        self.products[sku] = Product(sku, price)
+        return f"product {sku} price {price}"
+
+    def receive(self, sku, units):
+        product = self.find_product(sku)
+        product.on_hand += units
+        return product.describe()
+
+    def stock(self, sku):
+        return self.find_product(sku).describe()
+
+    def customer(self, name, account):
+        if name in self.customers:
+            raise Refused("error customer exists")
+        self.customers[name] = Customer(name, account)
+        return self.customers[name].describe()
+
+    def account(self, name, account):
+        customer = self.find_customer(name)
+        customer.account = account
+        return customer.describe()
+
+    # ----- commands: orders -----
+
+    def order(self, name):
+        customer = self.find_customer(name)
+        number = f"o{len(self.orders) + 1}"
+        self.orders[number] = Order(number, customer, self.today)
+        return f"order {number} open"
+
+    def add(self, number, sku, units):
+        order = self.find_order(number)
+        product = self.find_product(sku)
+        self.need_state(order, "open")
+        if units > product.free():
+            raise Refused(f"error only {product.free()} free")
+        product.reserved += units
+        order.lines[sku] = order.lines.get(sku, 0) + units
+        order.changed_day = self.today
+        return f"order {number} {sku} {order.lines[sku]} total {self.total(order.lines)}"
+
+    def remove(self, number, sku):
+        order = self.find_order(number)
+        self.need_state(order, "open")
+        if sku not in order.lines:
+            raise Refused("error no such line")
+        self.products[sku].reserved -= order.lines.pop(sku)
+        order.changed_day = self.today
+        return f"order {number} total {self.total(order.lines)}"
+
+    def renew(self, number):
+        order = self.find_order(number)
+        self.need_state(order, "expired")
+        for sku, units in order.lines.items():
+            free = self.products[sku].free()
+            if units > free:
+                raise Refused(f"error only {free} free")
+        for sku, units in order.lines.items():
+            self.products[sku].reserved += units
+        order.state = "open"
+        order.changed_day = self.today
+        return f"order {number} open"
+
+    def pay(self, number):
+        order = self.find_order(number)
+        self.need_state(order, "open")
+        if not order.lines:
+            raise Refused("error order has no lines")
+        total = self.total(order.lines)
+        result = self.payments.charge(order.customer.account, total)
+        if result in ("declined", "unavailable"):
+            raise Refused(f"error payment {result}")
+        order.state = "paid"
+        order.reference = result
+        order.paid_day = self.today
+        return f"paid {number} {total} {result}"
+
+    def ship(self, number):
+        order = self.find_order(number)
+        self.need_state(order, "paid")
+        self.release(order)
+        for sku, units in order.lines.items():
+            self.products[sku].on_hand -= units
+        order.state = "shipped"
+        return f"shipped {number}"
+
+    def cancel(self, number):
+        order = self.find_order(number)
+        self.need_state(order, "open", "paid")
+        reply = f"cancelled {number}"
+        if order.state == "paid":
+            total = self.total(order.lines)
+            if self.payments.refund(order.reference, total) == "unavailable":
+                raise Refused("error refund unavailable")
+            reply += f" refunded {total}"
+        self.release(order)
+        order.state = "cancelled"
+        return reply
+
+    # ----- commands: reports -----
+
+    def show(self, number):
+        order = self.find_order(number)
+        out = [f"order {number} {order.customer.name} {order.state}"]
+        for sku, units in order.lines.items():
+            price = self.products[sku].price
+            out.append(f"{sku} {units} at {price} = {units * price}")
+        out.append(f"goods {self.goods(order.lines)}")
+        out.append(f"discount {self.discount(order.lines)}")
+        out.append(f"total {self.total(order.lines)}")
+        if order.reference is not None:
+            out.append(f"paid {self.total(order.lines)} {order.reference}"
+                       f" day {order.paid_day}")
+        if order.state == "open":
+            out.append(f"deadline day {order.deadline()}")
+        return "\n".join(out)
+
+    def sales(self, first, last):
+        if first > last:
+            raise Refused("error bad range")
+        counted = [order for order in self.orders.values()
+                   if order.state in ("paid", "shipped")
+                   and first <= order.paid_day <= last]
+        out = []
+        for sku, product in self.products.items():
+            units = sum(order.lines.get(sku, 0) for order in counted)
+            if units > 0:
+                out.append(f"{sku} {units} {units * product.price}")
+        out.append(f"orders {len(counted)}")
+        out.append(f"goods {sum(self.goods(o.lines) for o in counted)}")
+        out.append(f"discount {sum(self.discount(o.lines) for o in counted)}")
+        out.append(f"total {sum(self.total(o.lines) for o in counted)}")
+        return "\n".join(out)
