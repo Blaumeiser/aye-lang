@@ -1,0 +1,172 @@
+module hire.reports
+
+use hire.catalog
+use hire.customers
+use hire.billing
+use hire.rentals
+
+// Every function here reads the shop and gives the text of a reply; none
+// changes anything or calls the provider.
+
+/// `report items`: each item in the order added, with its state and, when
+/// rented, the rental it is out on.
+pub fn items(shop: rentals.Shop) -> Str {
+  lines_or(shop.catalog.items.map(i => item_line(i)), none_text: "no items")
+}
+
+/// `report open`: the open rentals by due day, then by number, with
+/// lateness and the late fee as of `today`.
+pub fn open_rentals(shop: rentals.Shop, today: Int) -> Str {
+  let sorted = rentals.open_rentals(shop.rentals).sort_by(r => [r.due, r.number])
+  lines_or(sorted.map(r => open_line(r, all: shop.rentals, today: today)), none_text: "no open rentals")
+}
+
+/// `report categories`: each category with its rate and its items counted by state.
+pub fn categories(shop: rentals.Shop) -> Str {
+  let lines = shop.catalog.categories.map(c => category_line(c, items: catalog.items_of(shop.catalog, category: c.name)))
+  lines_or(lines, none_text: "no categories")
+}
+
+/// `report customers`: each customer with account, open rentals and balance.
+pub fn customer_list(shop: rentals.Shop) -> Str {
+  let lines = shop.customers.list.map(c =>
+    "${c.name} account ${c.account} backup ${backup_name(c)} open ${rentals.open_count(shop.rentals, customer: c.name)} lost ${rentals.lost_count(shop.rentals, customer: c.name)} balance ${c.balance}")
+  lines_or(lines, none_text: "no customers")
+}
+
+/// `report revenue`: the money totals, net, and what all customers owe.
+pub fn revenue(shop: rentals.Shop) -> Str {
+  let totals = billing.revenue(shop.billing)
+  [
+    "rent ${totals.rent}",
+    "extend ${totals.extend}",
+    "fee ${totals.fee}",
+    "pay ${totals.pay}",
+    "refund ${totals.refund}",
+    "waived ${totals.waived}",
+    "net ${billing.net(totals)}",
+    "owed ${customers.total_owed(shop.customers)}",
+  ].join("\n")
+}
+
+/// `report ledger`: every money movement in order, numbered from 1.
+pub fn ledger(shop: rentals.Shop) -> Str {
+  let lines = shop.billing.ledger.enumerate().map(e => "${e.index + 1} ${movement_text(e.value)}")
+  lines_or(lines, none_text: "no entries")
+}
+
+/// `report debtors`: each customer who owes money, has an overdue rental or has
+/// a lost rental, in the order added: what they owe, their overdue and lost
+/// rentals, the late fees those overdue rentals would have today, the day they
+/// were added and the day they last paid. Then the totals.
+pub fn debtors(shop: rentals.Shop, today: Int) -> Str {
+  var lines: List<Str> = []
+  var owes_total = 0
+  var accrued_total = 0
+  for c in shop.customers.list {
+    let overdue = overdue_lateness(shop, customer: c.name, today: today)
+    let lost = rentals.lost_count(shop.rentals, customer: c.name)
+    if c.balance > 0 || !overdue.is_empty() || lost > 0 {
+      let accrued = overdue.map(l => l.fee).sum()
+      lines.push("${c.name} owes ${c.balance} overdue ${overdue.len()} accrued ${accrued} lost ${lost} since day ${c.added_on} last paid ${last_paid_text(shop, customer: c.name)}")
+      owes_total += c.balance
+      accrued_total += accrued
+    }
+  }
+  if lines.is_empty() { return "no debtors" }
+  lines.push("total owes ${owes_total} accrued ${accrued_total}")
+  lines.join("\n")
+}
+
+/// `customer show NAME`: the customer's account and balance, then each of
+/// their rentals in number order, as of `today`. Fails for an unknown customer.
+pub fn customer(shop: rentals.Shop, name: Str, today: Int) -> Str ! customers.CustomerError {
+  let shown = customers.get(shop.customers, name: name)?
+  let head = "customer ${shown.name} account ${shown.account} backup ${backup_name(shown)} balance ${shown.balance}"
+  let rental_lines = rentals.of_customer(shop.rentals, customer: name).map(r => customer_rental_line(r, all: shop.rentals, today: today))
+  [head].concat(rental_lines).join("\n")
+}
+
+/// The lateness of each overdue rental of the customer, as of `today`.
+fn overdue_lateness(shop: rentals.Shop, customer: Str, today: Int) -> List<rentals.Lateness> {
+  var found: List<rentals.Lateness> = []
+  for r in rentals.of_customer(shop.rentals, customer: customer) {
+    if let late = rentals.lateness(shop.rentals, rental: r, today: today) { found.push(late) }
+  }
+  found
+}
+
+/// `day N` for the day of the customer's latest payment of the balance, or `never`.
+fn last_paid_text(shop: rentals.Shop, customer: Str) -> Str {
+  var last_day = 0
+  for movement in shop.billing.ledger {
+    let day = paid_day(movement, customer: customer)
+    if day > 0 { last_day = day }
+  }
+  if last_day == 0 { "never" } else { "day ${last_day}" }
+}
+
+/// The day of a payment of the balance by the customer, or 0 for any other entry.
+fn paid_day(movement: billing.Movement, customer: Str) -> Int {
+  match movement {
+    billing.Movement.Charge(name, _, _, billing.ChargePurpose.Pay(day)) => if name == customer { day } else { 0 },
+    _ => 0,
+  }
+}
+
+/// The customer's backup account, or `none`.
+fn backup_name(customer: customers.Customer) -> Str {
+  if let account = customer.backup { account } else { "none" }
+}
+
+fn item_line(item: catalog.Item) -> Str {
+  let head = "${item.code} ${item.category} ${catalog.state_name(item.state)}"
+  match item.state {
+    catalog.ItemState.Rented(rental) => "${head} ${rental}",
+    catalog.ItemState.Lost(rental) => "${head} ${rental}",
+    _ => head,
+  }
+}
+
+fn open_line(rental: rentals.Rental, all: rentals.Rentals, today: Int) -> Str {
+  let head = "${rentals.rental_id(rental)} ${rental.customer} ${rental.category} ${rental.item} due ${rental.due}"
+  if let late = rentals.lateness(all, rental: rental, today: today) { return "${head} ${overdue_text(late)}" }
+  head
+}
+
+fn category_line(category: catalog.Category, items: List<catalog.Item>) -> Str {
+  let counts = ["available", "rented", "repair", "retired", "lost"]
+    .map(state => "${state} ${items.filter(i => catalog.state_name(i.state) == state).len()}")
+  "${category.name} rate ${category.rate} items ${items.len()} ${counts.join(" ")}"
+}
+
+fn customer_rental_line(rental: rentals.Rental, all: rentals.Rentals, today: Int) -> Str {
+  let head = "${rentals.rental_id(rental)} ${rental.category} ${rental.item} day ${rental.start} due ${rental.due}"
+  "${head} ${rental_state_text(rental, all: all, today: today)}"
+}
+
+fn rental_state_text(rental: rentals.Rental, all: rentals.Rentals, today: Int) -> Str {
+  match rental.state {
+    rentals.RentalState.Open => if let late = rentals.lateness(all, rental: rental, today: today) { overdue_text(late) } else { "open" },
+    rentals.RentalState.Returned(day) => "returned day ${day}",
+    rentals.RentalState.Cancelled => "cancelled",
+    rentals.RentalState.Lost(day) => "lost day ${day}",
+  }
+}
+
+fn overdue_text(late: rentals.Lateness) -> Str {
+  "overdue ${late.days} fee ${late.fee}"
+}
+
+fn movement_text(movement: billing.Movement) -> Str {
+  match movement {
+    billing.Movement.Charge(customer, account, amount, purpose) =>
+      "charge ${customer} ${account} ${amount} ${billing.charge_purpose_text(purpose)}",
+    billing.Movement.Refund(customer, account, amount, purpose) =>
+      "refund ${customer} ${account} ${amount} ${billing.refund_purpose_text(purpose)}",
+  }
+}
+
+fn lines_or(lines: List<Str>, none_text: Str) -> Str {
+  if lines.is_empty() { none_text } else { lines.join("\n") }
+}

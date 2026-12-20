@@ -50,3 +50,4 @@ if __name__ == "__main__":
         else: text = "There are no more change requests. You are done."
     else: text = __doc__
     st["log"].append(entry); state.write_text(json.dumps(st)); print(text)
+    sys.exit(0 if entry.get("ok", True) else 1)   # the runs of December 2026 always ended with 0; the agents read the text

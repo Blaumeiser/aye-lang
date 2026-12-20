@@ -1758,8 +1758,11 @@ On 20 December 2026, fresh agents each made the same six changes, one at a time,
 | Hidden scenarios failed, all runs | 0 | 0 |
 | Output tokens, Haiku, mean of 3 | 120,903 | 98,240 |
 | Tool calls, Haiku, mean of 3 | 67 | 112 |
+| **The same eight modules, with no tests to run** | | |
+| Hidden scenarios failed, all runs | 0 | 0 |
+| Output tokens, Haiku, mean of 3 | 98,200 | 63,032 |
 
-Agents that knew Aye only from Appendix A kept both programs correct through every change. So did the TypeScript agents, so on safety neither test separated the languages, even where 33 deliberately tested places had to change across modules. On cost, Aye was the same for Opus and dearer for Haiku in both tests: every Aye run wrote more than every TypeScript run, by 11% and 23% on average, a split that chance gives about one time in 200. This is risk 1 so far: the unfamiliarity cost is real for smaller models, and these tasks did not pay it back. Tests that could still show a benefit need programs without good tests, or failures that scenarios cannot see. Material, programs and results are in `prototype/comparison/` and `prototype/comparison2/`.
+Agents that knew Aye only from Appendix A kept both programs correct through every change. So did the TypeScript agents, so on safety no test separated the languages: not where 33 deliberately tested places had to change across modules, and not when the only feedback was the checker. On cost, Aye was the same for Opus and dearer for Haiku in all three: every Aye run wrote more than every TypeScript run, by 11%, 23% and 56% on average, three complete splits that chance would hardly give. This is risk 1: the unfamiliarity cost is real for smaller models, and these tasks did not pay it back. What remains untested are the failures that scenarios cannot see, such as a capability used where it should not be or a secret that reaches a log, which effects, capabilities and secrets (sections 5, 8.3 and 12) are meant to prevent. Material, programs and results are in `prototype/comparison/` and `prototype/comparison2/`.
 
 ### 13.5 What would change a decision
 

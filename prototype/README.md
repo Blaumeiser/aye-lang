@@ -20,7 +20,7 @@ python3 leaks.py ../DESIGN.md 10000 1     # 10,000 random programs with seed 1
 | `aye.py` | A stand-in for the `aye` command with `check`, `test`, `show` and `find`. With more than one file, it checks them as one program. |
 | `trial/` | Six tasks, hidden tests, and the results of a [first trial with agents](trial/README.md). |
 | `comparison/` | Six changes to the same service in Aye and in TypeScript, with [the result](comparison/README.md). |
-| `comparison2/` | The same for a service of eight modules, with [the result](comparison2/README.md). |
+| `comparison2/` | The same for a service of eight modules, with and without tests to run, with [the result](comparison2/README.md). |
 | `stubs.aye` | Declarations that fragments in DESIGN.md mention without showing them. |
 
 ## What the leak search does

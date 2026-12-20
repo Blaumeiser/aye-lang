@@ -1,0 +1,67 @@
+module hire.pricing
+
+/// Hires of this many days or more get the long-hire discount.
+fn discount_from_days() -> Int { 7 }
+
+/// The long-hire discount, in percent, rounded down to whole cents.
+fn discount_percent() -> Int { 10 }
+
+/// Price in cents of `days` days at `rate` cents a day,
+/// less the long-hire discount from 7 days on.
+pub fn rental_price(rate: Int, days: Int) -> Int
+  requires rate >= 0 && days >= 0
+  ensures result >= 0
+{
+  let full = rate * days
+  if days < discount_from_days() { return full }
+  full - (full * discount_percent()).div_floor(100)
+}
+examples {
+  rental_price(1500, days: 4) == 6000
+  rental_price(1500, days: 6) == 9000
+  rental_price(333, days: 7) == 2098
+  rental_price(1500, days: 10) == 13500
+}
+
+/// Price in cents of extending a rental at `rate` that has been hired for
+/// `days_hired` days so far by `extra_days` more days.
+pub fn extension_price(rate: Int, days_hired: Int, extra_days: Int) -> Int
+  requires rate >= 0 && days_hired >= 0 && extra_days >= 0
+  ensures result >= 0
+{
+  rental_price(rate, days: days_hired + extra_days) - rental_price(rate, days: days_hired)
+}
+examples {
+  extension_price(333, days_hired: 5, extra_days: 3) == 733
+  extension_price(1500, days_hired: 3, extra_days: 2) == 3000
+}
+
+/// The loss fee, in days of the rate, for a lost tool.
+fn loss_days() -> Int { 20 }
+
+/// Loss fee in cents for a lost rental at `rate`: twenty days' rate.
+pub fn loss_fee(rate: Int) -> Int
+  requires rate >= 0
+  ensures result >= 0
+{
+  rate * loss_days()
+}
+examples {
+  loss_fee(1500) == 30000
+}
+
+/// Late fee in cents for `late_days` days late at `rate`: twice the rate per
+/// late day, except that a punctual customer's first late day is free.
+pub fn late_fee(rate: Int, late_days: Int, punctual: Bool) -> Int
+  requires rate >= 0 && late_days >= 1
+  ensures result >= 0
+{
+  let charged_days = if punctual { late_days - 1 } else { late_days }
+  rate * charged_days * 2
+}
+examples {
+  late_fee(333, late_days: 3, punctual: false) == 1998
+  late_fee(1500, late_days: 4, punctual: false) == 12000
+  late_fee(1500, late_days: 4, punctual: true) == 9000
+  late_fee(333, late_days: 1, punctual: true) == 0
+}

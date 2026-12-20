@@ -1,0 +1,15 @@
+module hire.payments
+
+pub enum VerifyError { Invalid, Unavailable }
+
+/// `Limit` means the amount is above the account's limit for one charge.
+pub enum ChargeError { Declined, Unavailable, Limit(value: Int) }
+
+pub enum RefundError { Unavailable }
+
+/// The outside payment provider (FAKE.md). The tests supply it.
+pub capability Provider {
+  fn verify(account: Str) ! VerifyError
+  fn charge(account: Str, cents: Int) ! ChargeError
+  fn refund(account: Str, cents: Int) ! RefundError
+}
