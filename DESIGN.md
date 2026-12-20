@@ -1,6 +1,6 @@
 # Aye: a programming language for AI coding agents
 
-Design document, version 0.3, 20 December 2026. Nothing described here has been built. The rules have been through two soundness reviews; the changes made after the second, including the server, streaming and distinct types, have not been reviewed.
+Design document, version 0.4, 20 December 2026. The rules have been through three paper reviews; the fixes made after the third have not been reviewed. The folder `prototype/` contains a small checker for the type and effect rules, and its README says what it does not cover. There is no compiler, runtime or standard library.
 
 **Contents**
 
@@ -188,7 +188,7 @@ pub fn create(new: NewOrder) -> Order ! OrderError | DbError uses Db, Net {
 }
 
 fn post_order(req: http.Request) -> http.Response uses Db, Net {
-  let new: NewOrder = req.json() else e {
+  let new: NewOrder = req.decode() else e {
     return http.json({ error: e.show() }, status: 400)
   }
   let order = create(new) else e {
@@ -235,7 +235,7 @@ test "no rate, no stock taken"
 
 What to notice:
 
-- **Validation lives in the type.** `req.json()` fails if `qty` is 0 or 101, because `Qty` says so. No handler can forget the check.
+- **Validation lives in the type.** `req.decode()` fails if `qty` is 0 or 101, because `Qty` says so. No handler can forget the check.
 - **The signature is the summary.** `create` can fail in two named ways and touches the database and the network. A reader does not need its body to call it.
 - **Permission, effect and test injection are one thing.** `uses Net` says the function reaches the network, requires that its caller may, and is the point where the test swaps in `fake.net_down()`.
 - **The transaction cannot call the network.** `Db.tx` accepts only a function limited to `uses Db` (section 5.5), so a slow outside call inside a transaction does not compile.
@@ -484,7 +484,7 @@ fn area(s: Shape) -> Float {
 
 - Two records are the same type only if they are the same declaration. Brace types such as `{ error: Str }` are structural and exist for small local results and JSON bodies.
 - `Address(..old, city: "Bern")` copies `old` with one field changed.
-- A default must be a constant expression: literals, constants, operators and constructors of these (error `E0310` otherwise).
+- A default must be a constant expression: literals, constants, operators, constructors of these, and `A.from` with a literal (error `E0310` otherwise).
 - A type may contain itself only through `List`, `Set`, `Map`, `?` or a function type (error `E0311`).
 - `==` compares structure. It is an error on functions, `Cell` and `Channel`.
 - `match` must be exhaustive. A `match` on an enum from the same package that uses `_` is allowed, and `aye review` reports when a new variant falls into an existing `_`.
@@ -525,8 +525,9 @@ fn owner(order: OrderId) -> UserId ! DbError uses Db {
 }
 ```
 
-- A `UserId` is never accepted as an `Int` or an `OrderId`, nor the other way round. `UserId.from(7)` builds one, and `id.value()` gives the `Int` back. With a `where` clause, `from` can fail with `RefineError`.
-- `==`, `<`, hashing and printing work between values of the same distinct type, if the base type has them. Arithmetic does not.
+- A `UserId` is never accepted as an `Int` or an `OrderId`, nor the other way round. `UserId.from(n)` builds one, and `id.value()` gives the `Int` back. With a `where` clause, `from` can fail with `RefineError`.
+- `UserId.from(7)`, with a literal, is checked at compile time, cannot fail, and is a constant expression. The same holds for refined types.
+- `==`, `<`, hashing and printing work between values of the same distinct type, if the base type has them. Arithmetic and `sum` do not; unwrap first, as in `prices.map(p => p.value()).sum()`. A distinct `Str` may be a JSON map key.
 - JSON, database columns and memory hold the plain base value, so introducing a distinct type changes no stored data.
 
 ### 4.4 Optional values
@@ -557,7 +558,7 @@ A **storable** value can be kept anywhere: in a field, list, cell or channel, or
 | numbers, strings, records, enums, collections | `Cell<T>`, `Channel<T>`, `http.Upload` |
 | function types **with** a `uses` clause, such as `() -> Int uses Db` or `() -> Int uses none` | function parameters **without** a `uses` clause |
 | | capability values, such as the result of `fake.db()` |
-| | any type built from a local-only type, such as `Cell<Int>?`, and a closure bound with `let` and no declared type |
+| | any type built from a local-only type, such as `Cell<Int>?` (function types with a `uses` clause are storable whatever their parameters), and a closure bound with `let` and no declared type |
 
 Rules:
 
@@ -565,27 +566,12 @@ Rules:
 2. Record fields, enum payloads, `var` variables, and the contents of cells and channels must be storable.
 3. A closure given a storable function type may capture only storable values. Any other closure may capture anything in scope.
 4. A value that leaves a `with`, `par`, `race`, `within` or `isolate` block must be storable. This covers the block's result, any `return` or `fail` inside it, and any assignment to an outer `var`.
-5. Nothing that carries a capability `C` may leave a `with C = ..` block (next paragraph).
-6. A function may return a local-only value in one case: its declared result type is a capability (section 5.6). The built-in constructors `cell.new` and `channel.new` are exempt.
-
-**Keeping narrowed permissions narrow.** Code inside `with Net = Net.only("a.example") { .. }` must not be able to hand out a function that later runs with the full `Net`. A type **carries** `C` if a function type with `C` in its `uses` clause occurs anywhere inside it: directly, in a parameter or result, in a field of a record or enum, or in a type argument. A type parameter carries every capability unless it has a constraint, since every constraint in section 4.6 rules out functions. For a `with C` block, the following are error `E0404`:
-
-- The block's result, a `return` inside it, or an assignment to an outer `var`, if the type carries `C`.
-- Mentioning an outer cell or channel whose contents carry `C`, or an outer local function with a parameter that carries `C`.
-- Using another capability, directly or through a callee, if one of its operations has a parameter that carries `C`. Type parameters of the operation itself do not count, because the implementation cannot store a value of a type it does not know.
-
-Errors need no rule, as error types cannot contain functions (section 5.2). A generic helper that narrows asks for data:
-
-```aye
-fn with_read_only<T: Data, E>(body: () -> T ! E uses Fs) -> T ! E uses Fs {
-  with Fs = Fs.read_only() { body()? }
-}
-```
+5. A function may return a local-only value in one case: its declared result type is a capability (section 5.6). The built-in constructors `cell.new` and `channel.new` are exempt.
 
 Three guarantees follow:
 
 - **No reference cycles.** Records are immutable, and cells and channels hold only storable values, which can never contain a cell, a channel or a closure over one. Reference counting therefore frees everything (section 11.3).
-- **No escaped permissions.** A database handle that is valid only inside a transaction cannot outlive it, and code given a narrowed capability cannot leave behind a function that gets the full one.
+- **No escaped permissions.** A database handle that is valid only inside a transaction cannot outlive it, and code given a narrowed capability cannot leave behind a function that gets the full one (section 5.6).
 - **No hidden effects.** A stored function always shows its effects in its type.
 
 This is the idea behind Effekt's second-class functions, reduced to a yes-or-no property of types.
@@ -600,12 +586,11 @@ fn index_by<T, K: Hash>(items: List<T>, key: (T) -> K) -> Map<K, T> {
 }
 ```
 
-Constraints come from a closed set: `Data`, `Eq`, `Ord`, `Hash`, `Show`, `Json` and `Row` (a flat record of scalar fields, for SQL). The compiler derives them from a type's structure, and users cannot define or implement them. The price is less expressive libraries. The gain is that no call ever needs a search for "which implementation runs here?". Swappable behaviour uses a capability (section 5.6) or a function argument.
+Constraints come from a closed set: `Eq`, `Ord`, `Hash`, `Show`, `Json` and `Row` (a flat record of scalar fields, for SQL). The compiler derives them from a type's structure, and users cannot define or implement them. The price is less expressive libraries. The gain is that no call ever needs a search for "which implementation runs here?". Swappable behaviour uses a capability (section 5.6) or a function argument.
 
 | Constraint | Gives | Which types, and how |
 |---|---|---|
-| `Data` | nothing; implied by every other constraint | everything storable that contains no function type |
-| `Eq` | `==`, `!=` | everything with `Data` except `Secret`; structural; maps and sets ignore order |
+| `Eq` | `==`, `!=` | everything storable except `Secret` and types containing functions; structural; maps and sets ignore order |
 | `Ord` | `<` and its relatives, sorting | numbers, `Str` (by code point), `Bool`, times, `Uuid`; optionals with `none` first; lists, records and enums by position |
 | `Hash` | map keys, set members | everything with `Eq` except types containing `Float` |
 | `Show` | `show`, `${..}` | everything except functions and `Secret`; a `Str` shows as itself at the top level and quoted inside other values; records show as their constructor call |
@@ -634,7 +619,7 @@ The rules, in order:
 1. Arguments that are not lambdas are checked first, left to right, then the lambdas. So in `items.fold(0, step: (sum, x) => sum + x)` the types of `sum` and `x` are known.
 2. Types are unified exactly before any widening from section 4.8 is tried. `let x: Item? = json.decode(text)?` decodes an `Item?`, so JSON `null` gives `none`.
 3. Branches of `if` and `match` without an expected type must agree exactly, apart from `Never`. `if c { 1 } else { none }` needs an annotation.
-4. In `a * 2`, the literal takes the base type of the other operand. With `qty: Qty`, the `1000` in `qty * 1000` is an `Int`, so the limits of `Qty` do not apply to it.
+4. In `a * 2`, the literal takes the base type of the other operand, if the operator wants two operands of the same type. In `backoff * 2` it stays an `Int`. With `qty: Qty`, the `1000` in `qty * 1000` is an `Int`, so the limits of `Qty` do not apply to it.
 5. A type parameter that stands for an error set becomes the union of what the arguments need, and the smallest set that works.
 6. A lambda passed where a bare type parameter is expected needs a declared function type with a `uses` clause (`E0303` otherwise).
 
@@ -651,7 +636,7 @@ There are six cases and no others:
 5. `Never` anywhere.
 6. An error type, or a set of them, where a larger set is expected.
 
-Function types follow from these: a function that accepts more or returns less is accepted, as long as only cases 1, 3, 4 and 6 are involved. Case 2 changes how a value is stored, so it applies only to the outermost type.
+Function types follow from these: a function that accepts more or returns less is accepted, as long as only cases 1, 3, 4 and 6 are involved. Case 2 changes how a value is stored, so it applies only to the outermost type. Cases 4 and 6 change how a call passes capabilities and errors, so the compiler wraps the function in an adapter. Functions have no `==`, so this cannot be observed.
 
 An open function (section 5.5) is never accepted where a `uses` type is expected, `uses none` included. A function value with a `uses` type may be passed to an open parameter. It is then charged there and bound to the capabilities in force there.
 
@@ -727,7 +712,7 @@ fn totals(orders: List<Order>) -> Map<Str, Int> {
 
 ### 5.2 Errors
 
-An error is an enum or record without type parameters, whose fields contain no functions (error `E0504` otherwise). A refined type cannot be one. A signature lists the set: `! OrderError | DbError`.
+An error is an enum or record without type parameters, whose fields contain no functions (error `E0504` otherwise). A refined or distinct type cannot be one. A signature lists the set: `! OrderError | DbError`.
 
 A call to a function with errors is **fallible** and must be dealt with on the spot:
 
@@ -757,7 +742,7 @@ fn map_all<T, R, E>(items: List<T>, f: (T) -> R ! E) -> List<R> ! E {
 }
 ```
 
-A type parameter that appears after `!` stands for an error set. When the argument cannot fail, the set is empty and the call is not fallible.
+A type parameter that appears after `!` stands for an error set. When the argument cannot fail, the set is empty and the call is not fallible. The empty set is written `Never`, and a `match` on a `Result<T, Never>` needs no `Err` arm.
 
 ### 5.3 Faults
 
@@ -859,11 +844,30 @@ pub fn main() ! NetError uses Db, Net, State {
 - A capability value is built by naming a function for each operation. The operations' own effects (`Net` and `State` here) are charged to the function that builds it. Code that uses `Rates` does not mention `Net`.
 - `with C = value { .. }` supplies `C` to everything called inside the block.
 - Capabilities arrive as hidden arguments, never as global state. A call receives the one in force where the call is written: the nearest enclosing `with` in the same function, otherwise the one its function received. A closure with a `uses` type counts as a function of its own here, so it receives its capabilities from its caller. An open closure belongs to the function around it.
-- Bindings in one `with` take effect together. A binding that uses a capability bound in the same list is error `E0602`; nest two `with` blocks instead. Otherwise `with Net = Net.only(h), Rates = cached_rates(c)` would quietly give `Rates` the full `Net`.
-- `with Net = Net.only("fx.example") { .. }` narrows. `Fs.read_only()` and `Fs.subdir("cache")` do the same for files. No operation widens, and section 4.5 keeps functions that use a narrowed capability from leaving the block.
+- Bindings in one `with` take effect together. A binding that uses a capability bound by *another* binding in the list is error `E0602`; nest two `with` blocks instead. Otherwise `with Net = Net.only(h), Rates = cached_rates(c)` would quietly give `Rates` the full `Net`.
+- `with Net = Net.only("fx.example") { .. }` narrows. `Fs.read_only()` and `Fs.subdir("cache")` do the same for files. No operation widens.
 - `capability ReportsDb = Db` declares a second capability with the same operations, for programs with two databases. `Db` becomes `ReportsDb` throughout the copied signatures, so the body given to `ReportsDb.tx` uses `ReportsDb`. A `Db` value may be bound to it, as in `with ReportsDb = fake.db()`.
 - A lambda given for a generic operation is checked with the operation's type parameters left unknown.
 - `main` receives its capabilities from the grants in the manifest (section 8.3). Nothing else creates one, apart from the test modules `std.fake` and `std.live`. The second draws on grants of its own (section 8.3).
+
+**Narrowing sticks to functions.** Code inside `with Net = Net.only("a.example") { .. }` could store a function of type `() -> Str ! NetError uses Net` and have it called later by someone with the full `Net`. So restrictions travel with function values:
+
+1. The runtime keeps, for each task, the restrictions in force. `with` adds the restriction of a narrowed handle for the length of the block. Child tasks inherit them.
+2. Every function value with a `uses` type records the restrictions in force at the moment it is created, whoever creates it. This includes a named function used as a value.
+3. When it is called, it receives the caller's capability, further limited by what it recorded. Those restrictions are also in force while it runs, so functions it creates inherit them.
+4. An open closure, and an operation of a capability value, run with the restrictions in force where they were written.
+
+```aye
+fn act_later() -> (() -> Str ! NetError uses Net) uses Net {
+  with Net = Net.only("a.example") {
+    () => { Net.get("https://b.example", timeout: 1s)?.body }
+  }
+}
+```
+
+Whoever calls the result gets `NetError.Denied`, however much `Net` they have themselves. The check happens at run time and not in the types. Two reviews found new holes in the compile-time rules tried before, and the rule that would have closed them also rejected harmless programs. The price is that a mistake shows up as a denied call and not as a compile error. A restriction on `Net` also covers its copies, such as `capability PartnerNet = Net`. Otherwise code in the block could create a function that uses the copy. Only the built-in restrictions (`Net.only`, `Fs.read_only`, `Fs.subdir`) are covered. A capability that a program writes itself to limit another one is not. Nor is a function that code from outside the block creates on request, such as an operation that returns a function: by rule 4 it carries the restrictions of the place where that code was written.
+
+The prototype searches for leaks with random programs: none of 40,000 got around these rules. With recording switched off, all of them did; without the second half of rule 3, 22% did; and with copies left uncovered, 11% did.
 
 A denied operation, such as a connection to a host outside the grant, returns a normal error (`NetError.Denied`). Hosts often come from input, so a denial is expected, not a bug.
 
@@ -905,8 +909,7 @@ open      Γ, x : A ⊢ body : T ! ∅ ▷ U      with R := E, the smallest that
           ──────────────────────────────────────────────────
           (x) => body  checks against  (A) -> T ! E    ▷ U
 
-with      v : C ! ∅ ▷ U1      b : T ! ∅ ▷ U2      T storable, T does not carry C
-          no capability in U2 − {C} accepts C (section 4.5)
+with      v : C ! ∅ ▷ U1      b : T ! ∅ ▷ U2      T storable
           ──────────────────────────────────────────────────
           with C = v { b } : T ! ∅ ▷ U1 ∪ (U2 − {C})
 
@@ -979,8 +982,8 @@ Tests live in `name.test.aye` beside `name.aye` and can see its private names. A
 
 - Tests run with virtual time, a fixed random seed and a seeded task order. `aye test --seeds 200` tries 200 task orders and prints the seed of any failure.
 - A test that reaches nothing from `std.live`, directly or through a helper, is deterministic, so its result is cached against the hash of everything it depends on. Skipped tests are reported as `cached`, never silently.
-- `fake.db()` runs the engine named in the manifest, with all migrations applied. For SQLite it is an in-memory database. For Postgres, `aye test` starts a temporary server from the locally installed version, reachable only by the tests, and runs each test in a transaction that is rolled back. It needs no grant. Results are cached like those of other tests, with the Postgres version as part of the hash; `aye test --fresh` ignores the cache. If Postgres is missing or has the wrong major version, the test fails with `X0005`. It never falls back to SQLite.
-- Because of that surrounding transaction, such tests cannot show conflicts between transactions or failed commits. Use `std.live` for those.
+- `fake.db()` runs the engine named in the manifest, with all migrations applied. For SQLite it is an in-memory database. For Postgres, `aye test` starts a temporary server from the locally installed version, sandboxed, reachable only by the tests, and used under an ordinary role. It needs no grant. **Each test gets its own copy** of a database that was migrated once, so tests cannot influence each other, not even through ID counters, and transactions really commit. Virtual time stands still while a query runs, and a query that takes over 10 real seconds fails.
+- The functions `now()` and `random()` inside Postgres stay real, so such tests are not fully deterministic. Passing results are cached like those of other tests, with the Postgres version as part of the hash; failures are not. `aye test --fresh` ignores the cache. If Postgres is missing or has the wrong major version, the test fails with `X0005`. It never falls back to SQLite.
 - A test that needs a real service uses `std.live`, as in `with Db = live.db()`. It is never cached and is excluded from `aye check`. It can reach only what `[grants.test]` allows (section 8.3).
 
 ### 6.4 Generated inputs
@@ -1046,7 +1049,7 @@ fn nearest(path: Str) -> http.Response ! NetError | Timeout uses Net {
 - `limit` is required. Unbounded fan-out is a common cause of outages and should be visible.
 - If a branch leaves with `?` or `fail`, its siblings are cancelled and cleaned up, and then the error leaves the enclosing function. If two branches fail, the first one wins and the order is logged for replay.
 - `return`, `break` and `continue` cannot cross a branch boundary (error `E0801`).
-- Long-running background work is a branch beside the server: `par { web: http.serve(route, port: 8080)?, sweep: sweep_loop() }`. There is no way to start a task that nobody owns.
+- Long-running background work is a branch beside the server: `race { web: http.serve(route, port: 8080)?, sweep: sweep_loop() }`. With `race`, a normal shutdown of the server ends the endless loop too; `par` would wait for it forever. Workers that read a channel belong in a `par`, and the server's branch closes the channel after `serve` returns, so they finish what is queued. There is no way to start a task that nobody owns.
 
 ### 7.2 Cancellation
 
@@ -1062,13 +1065,13 @@ Tasks share no mutable memory except through `Cell<T>`:
 fn count_hit(hits: Cell<Map<Str, Int>>, path: Str) uses State {
   hits.update(old => {
     let n = old.get(path) else { 0 }
-    old.with_entry(path, value: n + 1)
+    old.with_recent(path, value: n + 1, max: 10_000)
   })
 }
 ```
 
-- `cell.new(value, max: 16mb)` creates a cell. `max` is required and limits the memory of its contents. An update that would exceed it is the fault `cell-limit` in the task that made the update, and the old value stays. A first value that is too large is the same fault. One greedy request can therefore fail, but it cannot exhaust the server.
-- A cache should stay below its limit by itself. `old.with_recent(key, value: v, max: 10_000)` adds an entry and drops the oldest ones beyond 10,000.
+- `cell.new(value, max: 16mb)` creates a cell. `max` is required and limits the memory of its contents. An update that would exceed it is the fault `cell-limit` in the task that made the update, and the old value stays. A first value that is too large is the same fault. One greedy request can therefore fail, but the cell cannot outgrow its limit.
+- A cache should stay below its limit by itself. `old.with_recent(key, value: v, max: 10_000)` adds an entry and drops the oldest ones beyond 10,000. Do this whenever keys come from outside. Otherwise an attacker can fill the cell with invented keys, and every request with a new key then faults.
 - `get` returns the current value. Since values are immutable, it is a consistent snapshot.
 - `update` takes a function with `uses none`. Updates to one cell run one at a time. The function cannot suspend, so it cannot deadlock.
 - If the function faults or fails, the old value stays. A cell never holds a half-finished change.
@@ -1099,11 +1102,12 @@ A cell that many functions need is best hidden behind a capability, as `Rates` d
 A package is a directory with an `aye.toml` manifest. A dependency is a Git address and a tag, pinned by content hash in `aye.lock`, and always delivered as source. There are no install scripts. Version 1 has no registry. Without short global names, nobody can register one that agents tend to invent. The price is that packages are harder to find.
 
 - The manifest gives each dependency a local name, which becomes the first part of its module paths: `dates = { git = "https://git.example/dates", tag = "v1.2.0" }`.
+- A package is identified by host and path, whichever protocol is used to fetch it.
 - If an address disappears, any mirror will do, because the hash decides. `aye add --vendor` copies the source into the project.
 - Two dependencies may need different tags of one package. The higher one is used if both have the same major version; otherwise that is an error.
 
 - `check` never downloads anything. An unknown module is error `E0205`. Adding a package takes `aye add` with a full address, and running it takes approval (section 8.3).
-- The lock file records every capability named anywhere in a package's public signatures and types, including inside function types. An upgrade that widens them is error `E0903` until a person accepts it. A date library that starts to use `Net` cannot arrive unnoticed.
+- Every upgrade needs approval (section 8.3), since new code with old permissions can still do harm. To help with that decision, the lock file records every capability named anywhere in a package's public signatures and types, including inside function types. An upgrade that widens them is error `E0903` until a person accepts it. A date library that starts to use `Net` cannot arrive unnoticed.
 
 ### 8.3 Grants
 
@@ -1114,9 +1118,10 @@ The manifest says what each program may touch:
 name = "shop"
 aye = "1"
 
-[database]
+[database.Db]
 engine = "postgres"
 version = "17"
+migrations = "./migrations"
 
 [grants.main]
 Db  = { url_env = "DATABASE_URL" }
@@ -1133,7 +1138,7 @@ memory = "512mb"
 
 If `main` uses a capability with no grant, that is error `E0904`. The same holds for a test that uses `std.live` without a matching entry in `[grants.test]`. A variable listed under `secret` can be read only with `Env.secret`; asking for it with `Env.get` is a fault. The command line can narrow grants (`aye run --deny Net`) but not widen them. `aye review` puts every change to this file first.
 
-An agent that can edit the manifest could grant itself anything. `aye` therefore keeps an approved copy of the lock file and of the whole manifest outside the project. If the files ask for more, or change the limits or the key for production logs, that is error `E0905` until a person runs `aye approve`, which shows the difference and needs a terminal.
+An agent that can edit the manifest could grant itself anything. `aye` therefore keeps an approved copy of the lock file and of the whole manifest outside the project. If the files differ from it in anything that widens a grant, raises a limit, changes the key for production logs, or changes the address, tag or hash of any package, indirect ones included, that is error `E0905` until a person runs `aye approve`, which shows the difference and needs a terminal.
 
 - `aye run`, `aye build`, `aye migrate` and tests that use `std.live` stop at `E0905`. `aye check`, `aye replay` and tests with fakes report it and carry on, since they can reach nothing. The agent can keep working while it waits for approval.
 - A built program contains the approved grants and ignores the manifest.
@@ -1202,14 +1207,19 @@ The names most programs need. Functions marked * update a `var` in place (sectio
 | `Uuid` | `text` | `uuid` |
 | `Instant` | `text`, ISO 8601 in UTC | `timestamptz` |
 
-- **Permitted statements.** A `sql` string holds one statement, recognised by its leading keywords after comments. These are permitted: `select`, `with`, `values`, `insert`, `update`, `delete`, `merge`, `truncate`, `explain`, `lock table`, `set local` (except for transaction settings), and `create`, `alter`, `drop` and `comment on` for tables, views, indexes, triggers, types, sequences and schemas. Anything else is error `E0703`. That rules out every form of transaction control, and also `call`, `do`, `copy`, `listen`, `attach`, `pragma` and `vacuum`. A list of permitted statements is safer than a list of forbidden ones, which would always miss something.
-- **What a query can reach.** The bundled SQLite refuses file access and extensions at run time as well. In Postgres, functions such as `pg_read_file` are ordinary calls inside a `select`, so there the database role is the limit. `Db` refuses to connect as a superuser or as a role that may read or write server files or run server programs.
+- **Permitted statements.** A `sql` string holds one statement, recognised by its leading keywords after comments. These are permitted: `select`, `with`, `values`, `insert`, `update`, `delete`, `merge`, `explain`, `lock table`, and `set local` (except for transaction settings). Anything else is error `E0703`. Schema changes and `truncate` belong in migrations, because Postgres does not fully isolate them from transactions that are already running. That rules out every form of transaction control, and also `call`, `do`, `copy`, `listen`, `attach`, `pragma` and `vacuum`. A list of permitted statements is safer than a list of forbidden ones, which would always miss something.
+- **What a query can reach.** The bundled SQLite refuses file access and extensions at run time as well. In Postgres, functions such as `pg_read_file` are ordinary calls inside a `select`, so there the database role is the limit. `Db` refuses to connect as a superuser, as a role that may read or write server files or run server programs, or as any role that could switch to such a role with `set role`.
 - **Connections** are pooled. Session state is reset before a connection is reused. Foreign keys are switched on in SQLite, where they are off by default. SQLite runs on the thread pool.
-- **Migrations** are numbered SQL files in `migrations/`, such as `0007_add_note.sql`. `aye migrate` applies missing ones in order, each in its own transaction, and records their hashes in the database. A changed file that was already applied is an error. Files may hold several statements, under the same list. `fake.db()` starts with all migrations applied.
+- **Migrations** are numbered SQL files in `migrations/`, such as `0007_add_note.sql`. `aye migrate` applies missing ones in order, each in its own transaction, and records their hashes in the database. A changed file that was already applied is an error.
+  - A file may hold several statements. Besides the list above it may contain `truncate`, `create`, `alter`, `drop`, `comment on`, `grant`, `revoke` and `refresh materialized view`, for any kind of object, functions and extensions included. Transaction control stays forbidden.
+  - A file that starts with `-- aye: no transaction` holds one statement and runs outside a transaction, as `create index concurrently` requires.
+  - In SQLite, foreign keys are switched off before each migration begins, and `foreign_key_check` must pass before it commits. With foreign keys on, the usual way to rebuild a table (create, copy, drop, rename) silently deletes rows in tables that refer to it with `on delete cascade`.
+  - Each database capability has its own section in the manifest. `aye migrate ReportsDb` selects one, and `--test` selects the database in `[grants.test]`.
 - **Transactions.** `Db.tx` commits when its body returns and rolls back when it fails. Details:
-  - A fault, a cancellation (also of a `race` branch or by `within`) or a `DbError` inside the body dooms the innermost `tx` around it, even if the code handles it. Every further statement in a doomed transaction fails with `DbError.Aborted`. If the body still returns normally, so does `tx` itself. If the body fails, that error is the result.
+  - A fault, a cancellation (also of a `race` branch or by `within`) or a `DbError` inside the body dooms the innermost `tx` around it, even if the code handles it. Every further statement in a doomed transaction fails with `DbError.Aborted`. If the body returns normally although its transaction is doomed, `tx` fails with `DbError.Aborted`. If the body fails, `tx` fails with that error.
   - After every statement, the driver compares the connection's real transaction state with the expected one. SQLite can end a transaction by itself, for example on `insert or rollback`. A mismatch or a lost connection dooms all levels. Without this check, later statements would commit one by one.
-  - Transactions are serialisable on both databases: the outcome is the same as if they had run one after another. If the database cannot arrange that, or finds a deadlock, the attempt is a conflict. It dooms all levels, and the outermost `tx` runs its body again, up to `attempts` times (3 by default). Running it again is safe, because the body can use nothing but `Db`. After the last attempt, `tx` fails with `DbError.Conflict`, whatever the body did with the error.
+  - Transactions are serialisable on both databases: the outcome is the same as if they had run one after another, provided that other programs using the database work at that level too. If the database cannot arrange that, or finds a deadlock, the attempt is a conflict. It dooms all levels, and the outermost `tx` runs its body again, up to `attempts` times (3 by default), with a random, growing wait in between. A violated unique constraint counts as a conflict until the last attempt, because in Postgres it can be one. Transactions that write to SQLite queue up within the program. Running it again is safe, because the body can use nothing but `Db`. After the last attempt, `tx` fails with `DbError.Conflict`, whatever the body did with the error. Log lines written by the body carry the number of the attempt.
+  - A Postgres read replica cannot offer this level. There, `Db` reads from a fixed snapshot and refuses writes.
   - A nested `tx` is a savepoint, and the way to try something that may fail. It holds the connection for its whole body. Parallel branches otherwise take turns, one statement at a time.
   - A commit that the database refused is `DbError.CommitFailed`. If the connection was lost during the commit, the outcome is unknown, and the error is `DbError.CommitUnknown`. Do not simply retry after that one.
 - **Single calls.** A `Db` call outside `tx` is a transaction of its own and commits only after its rows are decoded. It is retried after a conflict in the same way. `Db.one` on a `delete .. returning *` that matches two rows therefore deletes nothing.
@@ -1221,13 +1231,15 @@ The names most programs need. Functions marked * update a `var` in place (sectio
 
 **Limits.** Without further arguments, each request may take 30 seconds and 64 MB, and its body may have 10 MB. `http.serve(route, port: 8080, time: 5s, memory: 16mb)` changes them. A larger body is answered with 413 before the handler runs. Exceeding the time or memory is a fault and is answered with 503. These defaults are starting values, not measured ones.
 
+The headers of a request must be complete within 10 seconds and 64 KB. If the client disconnects, the handler is cancelled. Open streams count towards `max_in_flight`, so a server with many of them must raise it.
+
 **Shutdown.** When the program is asked to stop, the server accepts no new connections and gives open requests 30 seconds (`drain`). It then cancels the rest, and `http.serve` returns normally, so `main` can finish its work.
 
 **Streamed responses.** `req.stream` and `req.events` send a response piece by piece while the handler is still running. This one passes on the answer of a language model as it arrives:
 
 ```aye
 fn ask(req: http.Request) -> http.Response uses Net, State {
-  let question: Question = req.json() else e {
+  let question: Question = req.decode() else e {
     return http.json({ error: e.show() }, status: 400)
   }
   req.events(out => {
@@ -1241,9 +1253,11 @@ fn ask(req: http.Request) -> http.Response uses Net, State {
 - The function receives a bounded channel. `send` waits while the client is slow, and fails with `ChannelClosed` when the client has gone.
 - The status line is sent with the first piece. If the function fails before that, the handler's own response is used, here the 502. If it fails later, the connection is cut so that the client notices, and the handler's response is ignored.
 - `time` then limits the wait between two pieces, not the whole response.
+- `req` must be the request that the running handler received, and it can be streamed to once. Anything else is the fault `bad-reply`. Replying is not limited by narrowing `Net`.
+- In tests, `fake.request(..)` and `fake.upload(..)` build values that record what was sent.
 - `Net.stream` and `Net.lines` read a response the same way, as bytes or lines, and `idle` limits the wait between pieces.
 
-**Large uploads.** A normal handler gets the complete body. With `http.serve_uploads(route, uploads: on_upload, port: 8080)`, the second function is asked first, as soon as the headers of a request with a body have arrived. It returns `none` to leave the request to `route`, or calls `upload.read()` until that gives `none` and returns a response. An `http.Upload` is local-only and has no size limit, so the function must count.
+**Large uploads.** A normal handler gets the complete body. With `http.serve_uploads(route, uploads: on_upload, port: 8080)`, the second function is asked first, as soon as the headers of a request with a body have arrived. It returns `none` at once to leave the request to `route`, or calls `upload.read()` until that gives `none` and returns a response. An `http.Upload` is local-only and has no size limit, so the function must count. `time` limits the wait for each piece, not the whole upload. Returning `none` after reading a piece is the fault `bad-reply`. `Fs.append_bytes` writes a file piece by piece, and `Fs.rename` puts it in place when complete.
 
 For replay, every received piece is logged like any other result, and the log cap of section 11.6 applies. Sent pieces are stored as hashes.
 
@@ -1267,7 +1281,7 @@ The tools are part of the language. One binary, `aye`, offers them on the comman
 | `aye replay <run>` | re-execute a recorded run (section 11.6) | no |
 | `aye explain <code>` | meaning of a code, with one wrong and one right example | no |
 | `aye review [<git-range>]` | summary for the human reviewer | no |
-| `aye migrate` | apply database migrations (section 9.2) | no |
+| `aye migrate [capability]` | apply database migrations (section 9.2) | no |
 | `aye add <git-address>` | add a dependency, or a generated client with `--openapi` | manifest and lock, or one module |
 | `aye approve` | a person accepts wider grants or dependencies (section 8.3) | approval store |
 | `aye mcp` | serve the same commands, except `approve`, to an agent host over standard input and output; output of started programs is captured and labelled untrusted | as above |
@@ -1339,7 +1353,7 @@ next: aye fix 1:A | aye fix 1:B
 | `E0303` | cannot-infer | nothing determines the type; annotate the binding |
 | `E0304` | not-exhaustive | `match` misses cases; lists them |
 | `E0305` | unused-value | the result of an expression statement is ignored |
-| `E0306` | missing-constraint | the type lacks `Data`, `Eq`, `Ord`, `Hash`, `Show`, `Json` or `Row` |
+| `E0306` | missing-constraint | the type lacks `Eq`, `Ord`, `Hash`, `Show`, `Json` or `Row` |
 | `E0307` | integer-division | `/` or `%` on `Int` |
 | `E0308` | wrong-argument | unknown label or too many arguments |
 | `E0309` | swapped-arguments | a variable's name matches a different parameter |
@@ -1349,17 +1363,16 @@ next: aye fix 1:A | aye fix 1:B
 | `E0401` | not-a-var | in-place update of something that is not a `var` |
 | `E0402` | captures-var | a closure, or a `par`, `race` or `isolate` body, mentions an outer `var` |
 | `E0403` | not-storable | a local-only value is stored, sent or returned |
-| `E0404` | carries-capability | a value that can use `C` would leave a `with C` block |
 | `E0405` | refined-update | part of a refined value is changed in place |
 | `E0501` | unhandled-error | a fallible call without `?`, `else` or an outcome check |
 | `E0502` | error-widened | the body can fail in a way that a `pub` signature omits |
 | `E0503` | not-fallible | `?` on an optional, or `else` on a value that is always there |
 | `E0504` | not-an-error-type | an error type is generic or refined, or contains a function |
 | `E0601` | effect-not-allowed | a closure uses more than its `uses` clause permits |
-| `E0602` | with-order | a binding uses a capability bound in the same `with` |
+| `E0602` | with-order | a binding uses a capability bound by another binding in the same `with` |
 | `E0610` | effect-widened | the body uses a capability that a `pub` signature omits |
 | `E0701` | refinement-broken | a literal violates its refined type |
-| `E0702` | impure-contract | a contract, predicate or example uses a capability, can fail, or mentions a local-only value |
+| `E0702` | impure-contract | a contract, predicate or example uses a capability, or a contract or predicate can fail or mentions a local-only value |
 | `E0703` | forbidden-sql | a `sql` string holds several statements or one that is not permitted |
 | `E0801` | crosses-branch | `return`, `break` or `continue` out of a parallel branch, or `break` outside a loop |
 | `E0901` | path-mismatch | the module name does not match the file path |
@@ -1395,7 +1408,7 @@ When foreign syntax has exactly one sensible reading, the compiler takes it, car
 | `N11` | `userId` when `user_id` exists | `user_id` |
 | `N12` | missing or unused `use` | added or removed |
 | `N13` | missing or stale `!` or `uses` on a private function | corrected |
-| `N14` | missing `?` on a last call whose errors the signature already allows; `?` on a call that can no longer fail | `?` added; `?` removed |
+| `N14` | missing `?` on a last call whose errors are allowed by the signature, or in a lambda by a parameter type with `! E`; `?` on a call that can no longer fail | `?` added; `?` removed |
 | `N15` | `string`, `String`, `int`, `i64`, `boolean`, `Vec<T>`, `T[]`, `Option<T>`, `null`, `nil`, `undefined`, `None`, `True`, `False` | `Str`, `Int`, `Bool`, `List<T>`, `T?`, `none`, `true`, `false` |
 | `N16` | `...x` | `..x` |
 | `N17` | `/* .. */` | `//` lines |
@@ -1486,9 +1499,13 @@ The tool does not judge whether a changed contract is looser, which is undecidab
 
 | Change | Type is read | Type is written |
 |---|---|---|
-| add a field that is optional or has a default | compatible | compatible |
+| add a field that is optional or has a default, to a record or to a variant that already has fields | compatible | compatible |
+| give a variant its first field, or remove its last | breaking | breaking |
 | add any other field | breaking | compatible |
-| remove a field | compatible | breaking |
+| remove a field that was optional or had a default | compatible | compatible |
+| remove any other field | compatible | breaking |
+| change a default | breaking, because old messages change meaning | compatible |
+| drop a default | breaking | compatible |
 | optional field becomes required | breaking | compatible |
 | required field becomes optional | compatible | breaking |
 | rename a field or its `as` name | breaking | breaking |
@@ -1498,7 +1515,7 @@ The tool does not judge whether a changed contract is looser, which is undecidab
 | change a `where` condition | breaking, unless it was removed | breaking, unless it was newly added |
 | introduce or drop `distinct` | compatible | compatible |
 
-This assumes that readers ignore fields they do not know, as `json.decode` does. A changed `where` counts as breaking because the tool cannot tell whether it became stricter or looser. Handling several versions at once stays with the author, for example with one type per version and a function between them.
+Any change not listed is breaking. The table assumes that readers ignore fields they do not know, as `json.decode` does. A changed `where` counts as breaking because the tool cannot tell whether it became stricter or looser. Handling several versions at once stays with the author, for example with one type per version and a function between them.
 
 
 ## 11. Runtime
@@ -1560,12 +1577,13 @@ Tasks are frames on heap-allocated stacks, started and switched by the runtime. 
 
 - **Preemption** uses fuel. Each basic block has a fixed cost, charged at calls and loop turns, and native library functions charge by input size. A task yields when its slice is used up. Copies and frees cost no fuel, because they depend on reference counts. They are counted separately in bytes, and a task yields after each 4 MB, so one that copies a large list cannot stall the others. That yield changes no result and is not logged. Counting is exact, so the same run always switches at the same points. Timer-based interruption would be cheaper but not repeatable, as [Wasmtime's documentation](https://docs.wasmtime.dev/examples-interrupting-wasm.html) says of its own two mechanisms.
 - **Limits** per `isolate`: fuel, memory, wall time and number of host calls. Memory is charged by page. Each scope allocates from its own pages, a page knows its scope, and freeing an object credits that scope whichever task does it. When a scope ends, pages that still hold live values pass to its parent. Each cell and channel has pages of its own, and storing a value copies the parts that are not there yet. Otherwise one small cache entry per request would keep a whole page alive. The pages also make `max` cheap: the size of a cell is a running count of live bytes. That count includes older versions that other tasks still hold, so when it exceeds `max`, the runtime measures the new value exactly and raises the fault only if that value is too large. The fault therefore does not depend on timing. Operating-system limits on the process are the backstop.
+- **The program limit.** Everything counts towards `[limits.main]`: requests, cells with the older versions that tasks still hold, and log buffers. When the program reaches it, the runtime faults the request that holds the most, including old versions, and not `main`. Which request that is depends on timing, so the choice is logged. Without this rule, many requests each holding an old version of a large cell could bring the server down although no single limit was exceeded.
 - **Call depth** is limited to 10,000 frames, the same on every machine.
 - **Backpressure:** channels are bounded, `par for` has a limit, and `http.serve` answers 503 above its `max_in_flight`.
 
 ### 11.5 Host calls and permissions
 
-Every operation that leaves the runtime goes through one instruction, `host_call`, with a capability handle and an operation number. A handle is an index into a table that programs cannot read or forge. Each entry holds the kind, the grant after narrowing, and whether it is still open.
+Every operation that leaves the runtime goes through one instruction, `host_call`, with a capability handle and an operation number. A handle is an index into a table that programs cannot read or forge. Each entry holds the kind, the grant after narrowing, and whether it is still open. A function value has one extra word that points to the restrictions it recorded (section 5.6), or is null in the usual case. Calling one with restrictions makes a temporary entry with the narrower grant.
 
 For each call the runtime:
 
@@ -1595,7 +1613,7 @@ A run can be repeated exactly, because a task depends only on its inputs, and ev
 
 Pure computation is not logged. Bodies sent out are stored as hashes. The size is dominated by incoming data: by arithmetic, 1,000 requests with 10 KB bodies come to about 10 MB before compression.
 
-**When.** Development runs always record into a capped history. In production, the runtime always records `main` up to the point where it starts serving, since handlers may capture values from there. It then keeps one buffer per request and writes it only when that request faults. Other requests are not recorded, so reads of shared cells and channels are logged by value. A buffer is capped at 16 MB; beyond that the report says that replay is not possible. Each long-running branch that is not a request has a ring buffer; if it has wrapped, the report says that replay is not possible.
+**When.** Development runs always record into a capped history. In production, the runtime always records `main` up to the point where it starts serving, since handlers may capture values from there. It then keeps one buffer per request and writes it only when that request faults. Other requests are not recorded, so what it reads from shared cells and channels must be kept. The buffer holds a reference, and the value is written out only if the request faults. A buffer is capped at 16 MB, not counting referenced values; beyond that the report says that replay is not possible. Each long-running branch that is not a request has a ring buffer; if it has wrapped, the report says that replay is not possible.
 
 **After an edit.** `aye replay <run>` can run changed code against old results. The host calls of each task must match the log strictly in sequence, by operation and argument hash. At the first difference, or if logged calls are left over, replay stops and prints both sides. Skipping ahead would be dangerous: after an edit that deletes an `update`, the next `select` would still return the old, updated row. Order entries are matched the same way. Replay also stops at an `update` whose closure or captured values have changed, and at a `send` of a different value, because values that other tasks read later in the log came from the old code. Timeouts are tied to the host call before them and marked approximate, because an edit changes fuel counts. Replay never falls through to the real world.
 
@@ -1639,10 +1657,10 @@ The line `from effect 2` shows the cause: the query found nothing.
 - **How the origins are found.** Tracking them in every run would be slow, and early freeing has often destroyed the values. The runtime replays the failing task from its log with freeing turned off, up to a memory cap, and records which instruction wrote each register. If no log is available or the cap is reached, the report omits origins and says so.
 - **Size.** Values are cut to 200 bytes and 5 elements, with a command that prints the rest. `--json` gives the same fields.
 - **Untrusted text:** every string value is treated as untrusted, escaped and kept out of suggested fixes (section 12).
-- **Secrets:** in a task that called `expose`, strings and bytes are printed only as their length. In every other report of the program, any printed value that equals or contains an exposed one is replaced by `<secret>`. Exposed values under four characters are matched only as a whole. Encoded or cut-up copies are not recognised.
+- **Secrets:** in a task that called `expose`, strings and bytes are printed only as their length. In every report of the program, any printed value, numbers included, that equals or contains an exposed one is replaced by `<secret>`. The comparison happens before values are shortened. Exposed values under four characters are matched only as a whole. Encoded or cut-up copies are not recognised.
 - **Load:** one replay for origins runs at a time. Further faults meanwhile get reports without origins.
 
-Fault kinds: `index-out-of-range`, `integer-overflow`, `divide-by-zero`, `requires-broken`, `ensures-broken`, `assert-failed`, `todo-reached`, `call-depth`, `memory-limit`, `time-limit`, `fuel-limit`, `call-limit`, `cell-limit`, `deadlock`, `runtime-bug`.
+Fault kinds: `index-out-of-range`, `integer-overflow`, `divide-by-zero`, `requires-broken`, `ensures-broken`, `assert-failed`, `todo-reached`, `call-depth`, `memory-limit`, `time-limit`, `fuel-limit`, `call-limit`, `cell-limit`, `program-limit`, `bad-reply`, `deadlock`, `runtime-bug`.
 
 ### 11.8 Foreign code
 
@@ -1665,7 +1683,7 @@ Workers suit large, infrequent calls, not thousands of small ones. At launch the
 | Threat | Defence | What remains |
 |---|---|---|
 | Agent-written code does something unintended | grants, limits, OS sandbox | anything inside the grants, such as deleting rows through a permitted `Db` |
-| A dependency turns hostile | source only, no install scripts, capabilities pinned in the lock file | misuse of a capability the package already has |
+| A dependency turns hostile | source only, no install scripts, capabilities pinned in the lock file, approval for every upgrade | misuse of a capability the package already has |
 | The agent widens its own grants | approved copy outside the project, `aye approve` (section 8.3) | a host that lets the agent approve |
 | An invented package name is registered by an attacker | no global names; packages are full Git addresses; new ones need approval | a person approving the wrong address |
 | SQL injection, or SQL that leaves its transaction | `sql` strings bind parameters, cannot be built from `Str`, and hold one permitted statement; the driver watches the transaction state | logic errors in the query; in Postgres, whatever the role may call |
@@ -1725,13 +1743,14 @@ These need evidence from a prototype, not a decision:
 1. **Whether the thesis holds.** See risk 1 in section 13.2.
 2. **Text or JSON for diagnostics**, and how many errors to show. I found no controlled comparison of either.
 3. **Guide length.** I found no study that varies it. Appendix A aims at about 2,000 tokens because a guide of that size is the one with published results.
-4. **Cost of cell updates.** Keeping the old value in case of a fault means that updating a large map copies it. Cells holding large collections should use the persistent versions. Whether agents will notice is unknown.
+4. **Cost of cell updates.** Keeping the old value in case of a fault means that updating a large map copies it. Cells holding large collections should use the persistent versions. Whether agents will notice is unknown. For a cell more than half full, the exact measurement against `max` may run on every update.
 5. **Default limits.** The server limits in section 9.3, three attempts per transaction and the 16 MB log buffer are guesses.
+6. **Errors from doomed reads.** A transaction body that reads and then fails with an error of its own is rolled back without the database confirming that its reads were consistent. In rare cases the error may rest on a state that never existed.
 
 Left for after version 1:
 
-6. **A registry**, if finding packages by address proves too hard.
-7. **Built-in versions** of messages and stored data, if `aye review` is not enough.
+7. **A registry**, if finding packages by address proves too hard.
+8. **Built-in versions** of messages and stored data, if `aye review` is not enough.
 
 ## Appendix A: guide for agents
 
@@ -1830,7 +1849,7 @@ var total = 0
 for { index, value } in prices.enumerate() { total += value * (index + 1) }
 let names = users.filter(u => u.active).map(u => u.name)
 let first = names.get(0) else { "nobody" }
-if let user = by_id.get(7) { log.info("found", { name: user.name }) }
+if let user = by_id.get(7) { log.info("found", fields: { name: user.name }) }
 let price_list = par for sku in skus limit 8 { fetch_price(sku)? }
 let half = total.div_floor(2)
 let label = match total { 0 => "none", 1 | 2 => "few", _ => "many" }
@@ -1959,7 +1978,7 @@ pub enum ChannelClosed { Closed }
 pub enum Result<T, E> { Ok(value: T), Err(error: E) }
 ```
 
-`Sql` is the type of a `sql` string. `Db.one` fails with `NoRow` or `ManyRows`. `Db.first` ignores further rows.
+`RefineError.value` is `<secret>` if the value was a `Secret`. `Sql` is the type of a `sql` string. `Db.one` fails with `NoRow` or `ManyRows`. `Db.first` ignores further rows.
 
 ```aye
 pub capability Db {
@@ -1984,6 +2003,8 @@ pub capability Fs {
   fn read_bytes(path: Str) -> Bytes ! FsError
   fn write_text(path: Str, text: Str) ! FsError
   fn write_bytes(path: Str, bytes: Bytes) ! FsError
+  fn append_bytes(path: Str, bytes: Bytes) ! FsError
+  fn rename(path: Str, to: Str) ! FsError
   fn list(path: Str) -> List<Str> ! FsError
   fn remove(path: Str) ! FsError
   fn read_only() -> Fs
@@ -2017,9 +2038,22 @@ pub capability Rand {
 
 `Fault` holds the fault kind and its one-line message. The full report goes to the log, because it contains run identifiers that would make programs unrepeatable.
 
-Functions in modules. A parameter named `self` makes a function callable with a dot.
+The module `std.http` has three records:
 
 ```aye
+pub record Request { method: Str, url: Str, headers: Map<Str, Str> = {}, body: Str = "" }
+
+pub record Response { status: Int, headers: Map<Str, Str> = {}, body: Str = "" }
+
+pub record Event { data: Str, name: Str? = none, id: Str? = none }
+```
+
+Bodies are text, and bytes that are not valid UTF-8 become U+FFFD. Use `Net.stream` and `http.serve_uploads` for binary data.
+
+Functions in modules. A comment names the module of the lines below it. A parameter named `self` makes a function callable with a dot.
+
+```aye
+// http
 fn serve(handler: (http.Request) -> http.Response, port: Int, max_in_flight: Int = 1000, time: Duration = 30s, memory: Int = 64mb, body: Int = 10mb, drain: Duration = 30s) ! NetError uses Net
 fn serve_uploads(handler: (http.Request) -> http.Response, uploads: (http.Upload) -> http.Response?, port: Int) ! NetError uses Net
 fn read(self: http.Upload) -> Bytes? ! NetError uses Net
@@ -2030,26 +2064,44 @@ fn json<T: Json>(value: T, status: Int = 200) -> http.Response
 fn text(body: Str, status: Int = 200) -> http.Response
 fn internal_error<T: Show>(cause: T) -> http.Response
 fn route(self: http.Request) -> List<Str>
+fn decode<T: Json>(self: http.Request) -> T ! JsonError
+
+// json
 fn decode<T: Json>(text: Str) -> T ! JsonError
 fn encode<T: Json>(value: T) -> Str
+
+// int
 fn parse(text: Str) -> Int ! ParseError
+
+// task
 fn retry<T, E>(body: () -> T ! E, attempts: Int, backoff: Duration) -> T ! E uses Timing
 fn sleep(time: Duration) uses Timing
+
+// result
 fn of<T, E>(body: () -> T ! E) -> Result<T, E>
+fn ok<T, E>(self: Result<T, E>) -> T?
+
+// secret
 fn verify(secret: Secret<Str>, given: Str) -> Bool
+
+// log
 fn info<T: Json>(message: Str, fields: T)
+
+// cell
 fn new<T>(value: T, max: Int) -> Cell<T> uses State
 fn get<T>(self: Cell<T>) -> T uses State
 fn update<T, E>(self: Cell<T>, change: (T) -> T ! E uses none) ! E uses State
 fn update_with<T, R, E>(self: Cell<T>, change: (T) -> { value: T, result: R } ! E uses none) -> R ! E uses State
+
+// channel
 fn new<T>(capacity: Int) -> Channel<T> uses State
 fn send<T>(self: Channel<T>, value: T) ! ChannelClosed uses State, Timing
 fn receive<T>(self: Channel<T>) -> T? uses State, Timing
 fn close<T>(self: Channel<T>) uses State
 ```
 
-- `serve_uploads` takes the same limits as `serve`. `http.Event` is a record with `data: Str` and optional `name` and `id`.
+- `serve_uploads` takes the same limits as `serve`.
 - `http.serve` runs until the program is told to stop (section 9.3). It fails with `NetError.Listen` if the port is taken. `internal_error` logs its cause and answers 500 without details.
 - `route` gives the method followed by the decoded path segments: `["GET", "orders", "42"]`.
-- The test module `std.fake` provides `db`, `net`, `net_down`, `fs`, `proc`, `env`, `console`, `clock` and `rand`. Each returns a capability value.
+- The test module `std.fake` provides `request`, `upload`, `db`, `net`, `net_down`, `fs`, `proc`, `env`, `console`, `clock` and `rand`. Apart from the first two, each returns a capability value.
 

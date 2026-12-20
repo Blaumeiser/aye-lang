@@ -1,0 +1,32 @@
+# Prototype checker
+
+A small checker for the type, error and effect rules in [DESIGN.md](../DESIGN.md). It tests the design, and is not the start of a compiler. It needs Python 3.10 or later and nothing else.
+
+```
+python3 run.py          # check every Aye sample in DESIGN.md and run its examples
+python3 selftest.py     # check that wrong programs are rejected
+python3 leaks.py ../DESIGN.md 10000 1     # 10,000 random programs with seed 1
+```
+
+| File | Contents |
+|---|---|
+| `grammar.py` | Lexer and parser. Reads the grammar from section 3.5 of DESIGN.md. |
+| `check.py` | Types, errors, effects, storability, exhaustiveness (sections 4 and 5). Reads the standard declarations from Appendix B. |
+| `interp.py` | Evaluator for pure code, capabilities, narrowing and cells. |
+| `leaks.py` | Searches for functions that escape a narrowed block without its restrictions (section 5.6). |
+| `selftest.py`, `reject.aye` | Wrong programs with the error code each must produce, and automatic damage to the samples. |
+| `prelude.aye` | Signatures for library functions that section 9.1 only names. |
+| `stubs.aye` | Declarations that fragments in DESIGN.md mention without showing them. |
+
+## What the leak search does
+
+Each random program creates a function inside `with Net = Net.only("a.example")`, wraps it in up to four layers, gets it out of the block, and calls it where the full `Net` is in force. The permitted host must be reached and the other host must not. The same programs also run with parts of the mechanism switched off, to show that the search can find leaks.
+
+A search can find leaks but cannot prove that there are none. It covers only the ways of wrapping and calling that `leaks.py` knows, and only `Net`.
+
+## Not covered
+
+- **Runtime:** scheduling, cancellation, deadlocks, memory limits, replay, failure reports, SQL, HTTP and JSON. `par` runs its branches one after another, and `within` never times out.
+- **Rules:** least fixed points for functions that call each other (declared clauses are checked against the body), module visibility, packages, grants, permitted SQL statements and recursive types (`E0204`–`E0206`, `E0310`, `E0311`, `E0703`, `E09xx` except the test part of `E0904`).
+- **Automatic rewrites:** `N09` and `N13` are reported as problems. The others are not implemented.
+- **Operators:** `E0307` is reported for `/`. `%` is rejected by the lexer.

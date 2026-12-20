@@ -4,7 +4,7 @@
 
 A design for a programming language whose main author is an AI coding agent.
 
-**Status: design only.** There is no compiler, runtime or package to install. This repository holds the design document, [DESIGN.md](DESIGN.md).
+**Status: design, with a small prototype.** There is no compiler, runtime or package to install. This repository holds the design document, [DESIGN.md](DESIGN.md), and a [checker](prototype/README.md) that tests its type and permission rules against the samples in it.
 
 ## The idea
 

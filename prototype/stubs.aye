@@ -1,0 +1,22 @@
+// Names that fragments in DESIGN.md mention without declaring them.
+record User { name: Str, active: Bool = true }
+
+record Config { port: Int }
+
+record Question { text: Str }
+
+record Profile { name: Str }
+
+record Dashboard { profile: Profile, orders: List<Order> }
+
+fn error_page(cause: OrderError | DbError) -> http.Response
+
+fn transform(input: Str) -> Str
+
+fn load_profile(user_id: Int) -> Profile ! DbError uses Db
+
+fn load_orders(user_id: Int) -> List<Order> ! NetError uses Net
+
+fn fetch_price(sku: Str) -> Int ! NetError uses Net
+
+fn model_request(question: Question) -> http.Request

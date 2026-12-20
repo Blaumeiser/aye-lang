@@ -1,0 +1,179 @@
+// Wrong programs. The comment above each one names the code it must produce. `ok` means it must pass,
+// `syntax` that it must not parse.
+// The declarations of section 2 and stubs.aye are in scope.
+
+// ok
+fn a(x: Int) -> Int { x + 1 }
+// E0302
+fn a(x: Int) -> Str { x + 1 }
+// E0302
+fn a(x: Int) -> Float { x * 1.5 }
+// E0302
+fn a(u: User?) -> Int { if u { 1 } else { 2 } }
+// E0302
+fn a(c: Bool) -> Int? { let x = if c { 1 } else { none }
+  x }
+// ok
+fn a(c: Bool) -> Int? { let x: Int? = if c { 1 } else { none }
+  x }
+// E0307
+fn a(x: Int) -> Int { x / 2 }
+// ok
+fn a(backoff: Duration) -> Duration { backoff * 2 }
+// E0201
+fn a() -> Int { nope }
+// E0202
+fn a(u: User) -> Str { u.nickname }
+// E0203
+fn a(x: Int) -> Int { let x = 2
+  x }
+// E0301
+fn a() -> NewOrder { NewOrder(sku: "mug", qty: 1) }
+// E0308
+fn a() -> User { User(name: "Ada", age: 3) }
+// E0309
+fn size(width: Int, height: Int) -> Int { width * height }
+fn a(width: Int, height: Int) -> Int { size(height, width) }
+// E0303
+fn a(text: Str) -> Int ! JsonError { let x = json.decode(text)?
+  x.len() }
+// E0305
+fn a(x: Int) -> Int { x + 1
+  x }
+// E0401
+fn a() { let xs: List<Int> = []
+  xs.push(1) }
+// E0402
+fn a(xs: List<Int>) -> List<Int> { var n = 1
+  xs.map(x => x + n) }
+// E0402
+fn a(skus: List<Str>) -> List<Int> { var n = 1
+  par for sku in skus limit 2 { n } }
+// E0403
+record Holder { cell: Cell<Int> }
+// E0403
+fn a(c: Cell<Int>) -> Cell<Int> { c }
+// E0403
+fn a(c: Cell<Int>) -> (() -> Int uses State) { () => c.get() }
+// E0403
+fn a(f: () -> Int) -> (() -> Int uses none) { f }
+// E0405
+type Few = List<Int> where it.len() <= 3
+fn a(start: Few) -> Few { var xs = start
+  xs.push(4)
+  xs }
+// E0501
+fn a(sku: Str) -> Item ! OrderError | DbError uses Db { find_item(sku) }
+// N13
+fn a(x: Int) -> Int ! ParseError { x }
+// E0502
+pub fn a(sku: Str) -> Item ! DbError uses Db { find_item(sku)? }
+// E0610
+pub fn a(sku: Str) -> Item ! OrderError | DbError { find_item(sku)? }
+// E0503
+fn a(u: User?) -> User { u? }
+// E0504
+fn a() -> Int { fail 3 }
+// E0601
+fn a() -> Int ! DbError | NetError uses Db { Db.tx(() => { Net.get("https://x.example", timeout: 1s)?.status })? }
+// E0601
+fn a(c: Cell<Int>, d: Cell<Int>) uses State { c.update(old => { cell.new(1, max: 1kb)
+  old }) }
+// E0602
+fn a() uses Net, State { let cache: Cell<Map<Currency, Decimal>> = cell.new({}, max: 1mb)
+  with Net = Net.only("a.example"), Rates = cached(cache) { log.info("x", fields: 1) } }
+capability Rates { fn usd(to: Currency) -> Decimal ! NetError | JsonError }
+fn cached(cache: Cell<Map<Currency, Decimal>>) -> Rates uses Net { Rates(usd: to => usd_rate(to)?) }
+// E0403
+fn a() -> Net uses Net { let n = with Net = Net.only("a.example") { Net.only("b.example") }
+  n }
+// E0701
+fn a() -> NewOrder { NewOrder(sku: "mug", qty: 0, currency: Currency.Usd) }
+// E0702
+fn a(x: Int) -> Int
+  requires find_item("mug")?.stock > 0
+{ x }
+// E0801
+fn a(c: Bool) -> { x: Int } { par { x: if c { return { x: 1 } } else { 2 } } }
+// E0304
+fn a(c: Currency) -> Int { match c { Currency.Usd => 1 } }
+// E0304
+fn a(x: Int?) -> Int { match x { some(0) => 1, none => 2 } }
+// E0304
+fn a(x: List<Int>) -> Int { match x { [] => 1, [a] => a } }
+// E0312
+fn a(x: Int?) -> Int { match x { some(_) => 1, none => 2, _ => 3 } }
+// E0304
+fn a(sku: Str) -> Int uses Db { let i = find_item(sku) else e { return match e { OrderError.UnknownSku(_) => 1, OrderError as o => 2 } }
+  i.stock }
+// E0306
+fn a(s: Secret<Str>) -> Str { "${s}" }
+// E0306
+fn a<T>(x: T, y: T) -> Bool { x == y }
+// E0302
+type UserId = distinct Int
+fn a(id: UserId) -> Int { id }
+// E0302
+type UserId = distinct Int
+fn a(id: UserId) -> UserId { id + id }
+// E0302
+type UserId = distinct Int
+fn a(ids: List<UserId>) -> Int { ids.sum() }
+// ok
+type Cents = distinct Int where it >= 0
+fn a() -> Cents { Cents.from(0) }
+// E0701
+type Cents = distinct Int where it >= 0
+fn a() -> Cents { Cents.from(-1) }
+// E0904
+test "no net" with Db = fake.db() { assert create(NewOrder(sku: "a", qty: 1, currency: Currency.Usd)) fails OrderError }
+// ok
+fn a(xs: List<Qty>) -> List<Int> { xs }
+// ok
+fn a() -> Int { result.of(() => int.parse("7")?).ok() else { 0 } }
+// ok
+fn a() -> Int uses Timing { let r: Int = within 1s { 3 } else _ { 4 }
+  r }
+// syntax
+let o = Order { sku: "x" }
+// syntax
+let r = a % b
+// syntax
+let t = ok ? 1 : 2
+// syntax
+try { f() } catch (e) { g() }
+// syntax
+let a = b & c
+// syntax
+fn f(x) -> Int { x }
+// syntax
+fn f() -> Int throws { 1 }
+// syntax
+let x = a < b < c
+// syntax
+let xs = parse<Int>("1")
+// syntax
+let y = total
+-1
+// syntax
+let z = x;
+// syntax
+let u = userId
+// syntax
+async fn f() { 1 }
+// syntax
+class Foo { a: Int }
+// syntax
+let q = match e { }
+// syntax
+let w = { a: 1, "b": }
+// syntax
+import std.http
+// syntax
+let s = 'abc'
+// syntax
+let d = x ?? -1
+// syntax
+let g = xs.map(x => { a: 1 })
+// syntax
+let v = foo()?.bar ?? 1

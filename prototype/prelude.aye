@@ -1,0 +1,50 @@
+// str
+fn len(self: Str) -> Int
+fn is_empty(self: Str) -> Bool
+fn take(self: Str, count: Int) -> Str
+fn drop(self: Str, count: Int) -> Str
+fn split(self: Str, by: Str) -> List<Str>
+fn trim(self: Str) -> Str
+fn to_upper(self: Str) -> Str
+fn to_lower(self: Str) -> Str
+fn contains(self: Str, part: Str) -> Bool
+fn starts_with(self: Str, part: Str) -> Bool
+fn matches(self: Str, pattern: Regex) -> Bool
+// list
+fn len<T>(self: List<T>) -> Int
+fn is_empty<T>(self: List<T>) -> Bool
+fn get<T>(self: List<T>, index: Int) -> T?
+fn first<T>(self: List<T>) -> T?
+fn last<T>(self: List<T>) -> T?
+fn map<T, R, E>(self: List<T>, f: (T) -> R ! E) -> List<R> ! E
+fn filter<T, E>(self: List<T>, f: (T) -> Bool ! E) -> List<T> ! E
+fn fold<T, A, E>(self: List<T>, start: A, step: (A, T) -> A ! E) -> A ! E
+fn enumerate<T>(self: List<T>) -> List<{ index: Int, value: T }>
+fn join(self: List<Str>, by: Str) -> Str
+fn concat<T>(self: List<T>, other: List<T>) -> List<T>
+fn push<T>(self: List<T>, value: T)
+fn pop<T>(self: List<T>) -> T?
+fn clear<T>(self: List<T>)
+// map
+fn len<K: Hash, V>(self: Map<K, V>) -> Int
+fn get<K: Hash, V>(self: Map<K, V>, key: K) -> V?
+fn has<K: Hash, V>(self: Map<K, V>, key: K) -> Bool
+fn keys<K: Hash, V>(self: Map<K, V>) -> List<K>
+fn values<K: Hash, V>(self: Map<K, V>) -> List<V>
+fn with_entry<K: Hash, V>(self: Map<K, V>, key: K, value: V) -> Map<K, V>
+fn with_recent<K: Hash, V>(self: Map<K, V>, key: K, value: V, max: Int) -> Map<K, V>
+fn insert<K: Hash, V>(self: Map<K, V>, key: K, value: V)
+fn remove<K: Hash, V>(self: Map<K, V>, key: K)
+fn clear<K: Hash, V>(self: Map<K, V>)
+// int
+fn div_floor(self: Int, by: Int) -> Int
+fn div_trunc(self: Int, by: Int) -> Int
+fn mod_floor(self: Int, by: Int) -> Int
+fn to_decimal(self: Int) -> Decimal
+fn to_float(self: Int) -> Float
+// decimal
+fn round_half_up(self: Decimal) -> Int
+// fake
+fn db() -> Db
+fn net() -> Net
+fn net_down() -> Net
