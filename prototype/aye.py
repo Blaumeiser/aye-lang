@@ -117,11 +117,22 @@ def load_program(lib, files):
         if state.get(k) == "done": return
         if state.get(k) == "open":
             cyc = stack[stack.index(k):] + [k]
-            mods[k]["diags"].append(C.Diag("E0902", 1, "import cycle: " + " -> ".join(mods[x]["path"] for x in cyc))); return
+            def where(a, b):
+                line = next((l for _, d, l in mods[a]["uses_decl"] if d == b), None)
+                return f"{pathlib.Path(mods[a]['file']).name}:{line}" if line else f"{pathlib.Path(mods[a]['file']).name} (no use line)"
+            edges = [f"{where(a, b)} uses {mods[b]['path']}" for a, b in zip(cyc, cyc[1:])]
+            last = mods[stack[-1]]
+            line = next((l for _, d, l in last["uses_decl"] if d == k), 1)
+            last["diags"].append(C.Diag("E0902", line, "import cycle: " + "; ".join(edges)
+                                        + ". Remove one of these uses: pass the data in from a module that may use both, or move the rule there"))
+            return
         state[k] = "open"
         for dep in sorted(mods[k]["deps"]): visit(dep, stack + [k])
         state[k] = "done"; order.append(k)
     for k in mods: visit(k, [])
+    if any(d.code == "E0902" for m in mods.values() for d in m["diags"]):
+        c.module = None
+        return c, {p: (m["nodes"], [], m["diags"], []) for p, m in out.items()}
     def phase(k, f, diags=None):
         c.module, c.diags = k, mods[k]["diags"] if diags is None else diags
         C.DISPLAY.clear(); C.DISPLAY[k] = ""

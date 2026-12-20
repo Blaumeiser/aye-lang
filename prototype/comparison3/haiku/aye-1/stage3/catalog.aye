@@ -1,0 +1,155 @@
+module hire.catalog
+
+/// A kind of tool and the price of one day of its hire, in cents.
+pub record Category { name: Str, rate: Int }
+
+/// What an item is doing now. A rented item names the rental it is out on.
+pub enum ItemState { Available, Rented(rental: Str), Repair, Retired }
+
+/// One physical tool. `category` is the name of an existing category.
+pub record Item { code: Str, category: Str, state: ItemState }
+
+/// Categories and items, each in the order they were added.
+pub record Catalog { categories: List<Category>, items: List<Item> }
+
+pub enum CatalogError {
+  CategoryExists(name: Str),
+  UnknownCategory(name: Str),
+  ItemExists(code: Str),
+  UnknownItem(code: Str),
+  /// The item is not in a state that allows the change.
+  WrongState(code: Str, state: ItemState),
+  /// No item of the category is available.
+  NoneAvailable(category: Str),
+}
+
+/// A catalog with no categories and no items.
+pub fn empty() -> Catalog { Catalog(categories: [], items: []) }
+
+/// The word used for a state in replies and reports.
+pub fn state_name(state: ItemState) -> Str {
+  match state {
+    ItemState.Available => "available",
+    ItemState.Rented(_) => "rented",
+    ItemState.Repair => "repair",
+    ItemState.Retired => "retired",
+  }
+}
+examples {
+  state_name(ItemState.Rented("r1")) == "rented"
+  state_name(ItemState.Repair) == "repair"
+}
+
+// ---- categories ----
+
+/// The category called `name`, or none.
+pub fn find_category(catalog: Catalog, name: Str) -> Category? {
+  catalog.categories.filter(c => c.name == name).first()
+}
+
+/// The category called `name`; fails when there is none.
+pub fn get_category(catalog: Catalog, name: Str) -> Category ! CatalogError {
+  find_category(catalog, name: name) else { fail CatalogError.UnknownCategory(name) }
+}
+
+/// Adds a category at the end; fails when the name is taken.
+pub fn add_category(catalog: Catalog, name: Str, rate: Int) -> Catalog ! CatalogError
+  requires rate >= 1
+{
+  if let _ = find_category(catalog, name: name) { fail CatalogError.CategoryExists(name) }
+  Catalog(..catalog, categories: catalog.categories.concat([Category(name: name, rate: rate)]))
+}
+examples {
+  add_category(empty(), name: "drill", rate: 100)?.categories == [Category(name: "drill", rate: 100)]
+  add_category(add_category(empty(), name: "drill", rate: 100)?, name: "drill", rate: 5) fails CatalogError.CategoryExists("drill")
+}
+
+/// Sets the daily rate of an existing category. Rentals already made keep their own rate.
+pub fn set_rate(catalog: Catalog, name: Str, rate: Int) -> Catalog ! CatalogError
+  requires rate >= 1
+{
+  let _ = get_category(catalog, name: name)?
+  let categories = catalog.categories.map(c => if c.name == name { Category(..c, rate: rate) } else { c })
+  Catalog(..catalog, categories: categories)
+}
+examples {
+  set_rate(empty(), name: "saw", rate: 5) fails CatalogError.UnknownCategory("saw")
+}
+
+// ---- items ----
+
+/// The item with this code, in any state; fails when there is none.
+pub fn get_item(catalog: Catalog, code: Str) -> Item ! CatalogError {
+  catalog.items.filter(i => i.code == code).first() else { fail CatalogError.UnknownItem(code) }
+}
+
+/// The items of a category, in the order they were added.
+pub fn items_of(catalog: Catalog, category: Str) -> List<Item> {
+  catalog.items.filter(i => i.category == category)
+}
+
+/// Adds an available item to an existing category. Checks the code first, then the category.
+pub fn add_item(catalog: Catalog, code: Str, category: Str) -> Catalog ! CatalogError {
+  if catalog.items.any(i => i.code == code) { fail CatalogError.ItemExists(code) }
+  let _ = get_category(catalog, name: category)?
+  let added = Item(code: code, category: category, state: ItemState.Available)
+  Catalog(..catalog, items: catalog.items.concat([added]))
+}
+
+/// Sends an available item to repair.
+pub fn send_to_repair(catalog: Catalog, code: Str) -> Catalog ! CatalogError {
+  let found = get_item(catalog, code: code)?
+  if found.state != ItemState.Available { fail wrong_state(found) }
+  with_state(catalog, code: code, state: ItemState.Repair)
+}
+
+/// An item in repair becomes available again.
+pub fn mark_fixed(catalog: Catalog, code: Str) -> Catalog ! CatalogError {
+  let found = get_item(catalog, code: code)?
+  if found.state != ItemState.Repair { fail wrong_state(found) }
+  with_state(catalog, code: code, state: ItemState.Available)
+}
+
+/// Takes an available item or one in repair out of service for good.
+pub fn retire(catalog: Catalog, code: Str) -> Catalog ! CatalogError {
+  let found = get_item(catalog, code: code)?
+  if found.state != ItemState.Available && found.state != ItemState.Repair { fail wrong_state(found) }
+  with_state(catalog, code: code, state: ItemState.Retired)
+}
+
+/// The item to hand out for a category: its first available item in the order added.
+pub fn next_available(catalog: Catalog, category: Str) -> Item ! CatalogError {
+  items_of(catalog, category: category).filter(i => i.state == ItemState.Available).first()
+    else { fail CatalogError.NoneAvailable(category) }
+}
+
+/// The item with this code when it is available, or none.
+pub fn available_item(catalog: Catalog, code: Str) -> Item? {
+  catalog.items.filter(i => i.code == code && i.state == ItemState.Available).first()
+}
+
+/// Puts an available item out on a rental.
+pub fn hand_out(catalog: Catalog, code: Str, rental: Str) -> Catalog
+  requires item_is(catalog, code: code, state: ItemState.Available)
+{
+  with_state(catalog, code: code, state: ItemState.Rented(rental))
+}
+
+/// A rented item comes back: it becomes available, or goes to repair when `damaged`.
+pub fn take_back(catalog: Catalog, code: Str, damaged: Bool) -> Catalog {
+  let state = if damaged { ItemState.Repair } else { ItemState.Available }
+  with_state(catalog, code: code, state: state)
+}
+
+fn item_is(catalog: Catalog, code: Str, state: ItemState) -> Bool {
+  catalog.items.any(i => i.code == code && i.state == state)
+}
+
+fn wrong_state(found: Item) -> CatalogError {
+  CatalogError.WrongState(found.code, state: found.state)
+}
+
+fn with_state(catalog: Catalog, code: Str, state: ItemState) -> Catalog {
+  let items = catalog.items.map(i => if i.code == code { Item(..i, state: state) } else { i })
+  Catalog(..catalog, items: items)
+}

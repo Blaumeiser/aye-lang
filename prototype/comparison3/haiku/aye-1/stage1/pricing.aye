@@ -1,0 +1,85 @@
+module hire.pricing
+
+/// Hires of this many days or more get the long-hire discount.
+fn discount_from_days() -> Int { 7 }
+
+/// The long-hire discount, in percent, rounded down to whole cents.
+fn discount_percent() -> Int { 10 }
+
+/// Price in cents of `days` days at `rate` cents a day,
+/// less the long-hire discount from 7 days on.
+pub fn rental_price(rate: Int, days: Int) -> Int
+  requires rate >= 0 && days >= 0
+  ensures result >= 0
+{
+  let full = rate * days
+  if days < discount_from_days() { return full }
+  full - (full * discount_percent()).div_floor(100)
+}
+examples {
+  rental_price(1500, days: 4) == 6000
+  rental_price(1500, days: 6) == 9000
+  rental_price(333, days: 7) == 2098
+  rental_price(1500, days: 10) == 13500
+}
+
+/// Price in cents of extending a rental at `rate` that has been hired for
+/// `days_hired` days so far by `extra_days` more days.
+pub fn extension_price(rate: Int, days_hired: Int, extra_days: Int) -> Int
+  requires rate >= 0 && days_hired >= 0 && extra_days >= 0
+  ensures result >= 0
+{
+  rental_price(rate, days: days_hired + extra_days) - rental_price(rate, days: days_hired)
+}
+examples {
+  extension_price(333, days_hired: 5, extra_days: 3) == 733
+  extension_price(1500, days_hired: 3, extra_days: 2) == 3000
+}
+
+/// Regular customers get this percentage off the ordinary price.
+fn regular_discount_percent() -> Int { 5 }
+
+/// Price in cents of `days` days at `rate`: the ordinary price, or for a
+/// regular customer that price less the regular discount, rounded down.
+pub fn price_for(rate: Int, days: Int, regular: Bool) -> Int
+  requires rate >= 0 && days >= 0
+  ensures result >= 0
+{
+  let ordinary = rental_price(rate, days: days)
+  if !regular { return ordinary }
+  ordinary - (ordinary * regular_discount_percent()).div_floor(100)
+}
+examples {
+  price_for(1500, days: 4, regular: true) == 5700
+  price_for(333, days: 7, regular: true) == 1994
+  price_for(19, days: 3, regular: true) == 55
+  price_for(333, days: 7, regular: false) == 2098
+}
+
+/// Price in cents of extending a rental at `rate` by `extra_days` more days,
+/// hired for `days_hired` days so far, for an ordinary or a regular customer.
+pub fn extension_for(rate: Int, days_hired: Int, extra_days: Int, regular: Bool) -> Int
+  requires rate >= 0 && days_hired >= 0 && extra_days >= 0
+  ensures result >= 0
+{
+  price_for(rate, days: days_hired + extra_days, regular: regular) - price_for(rate, days: days_hired, regular: regular)
+}
+examples {
+  extension_for(333, days_hired: 5, extra_days: 3, regular: true) == 697
+  extension_for(19, days_hired: 3, extra_days: 4, regular: true) == 59
+  extension_for(333, days_hired: 5, extra_days: 3, regular: false) == 733
+}
+
+/// Late fee in cents for `late_days` days late at `rate`:
+/// one and a half day's rate per late day, the total rounded down.
+pub fn late_fee(rate: Int, late_days: Int) -> Int
+  requires rate >= 0 && late_days >= 0
+  ensures result >= 0
+{
+  (late_days * rate * 3).div_floor(2)
+}
+examples {
+  late_fee(333, late_days: 3) == 1498
+  late_fee(1500, late_days: 2) == 4500
+  late_fee(333, late_days: 0) == 0
+}

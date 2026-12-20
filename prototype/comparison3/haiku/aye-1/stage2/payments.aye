@@ -1,0 +1,14 @@
+module hire.payments
+
+pub enum VerifyError { Invalid, Unavailable }
+
+pub enum ChargeError { Declined, Unavailable }
+
+pub enum RefundError { Unavailable }
+
+/// The outside payment provider (FAKE.md). The tests supply it.
+pub capability Provider {
+  fn verify(account: Str) ! VerifyError
+  fn charge(account: Str, cents: Int) ! ChargeError
+  fn refund(account: Str, cents: Int) ! RefundError
+}
